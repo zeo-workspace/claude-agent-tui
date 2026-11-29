@@ -44,6 +44,11 @@ const sdkRoot = join(forkRoot, "node_modules", "@agentclientprotocol", "sdk");
 // ADDED=[], REMOVED=[]. It splits the package into a stable and an unstable v1 entry and
 // removes `AgentSideConnection`/`ClientSideConnection`; this tree imports the unstable entry,
 // so the union is read from `dist/v1/unstable/schema/types.gen.d.ts`.
+// The 2.4.0 → 2.12.0 bump (2026-11-29, matching upstream's pin at d5be0e58 / v0.112.0)
+// adds TWO variants: ADDED=["cursor_update", "prompt_suggestions_update"], REMOVED=[].
+// Both are @experimental and capability-gated (`session.cursors`,
+// `session.promptSuggestions`): an agent may send them only when the client advertised
+// the capability, and this adapter sends neither.
 const EXPECTED_VARIANTS = [
   "user_message_chunk",
   "agent_message_chunk",
@@ -64,11 +69,13 @@ const EXPECTED_VARIANTS = [
   "subagent_update",
   "session_message",
   "session_message_chunk",
+  "cursor_update",
+  "prompt_suggestions_update",
 ];
 
-test("session update union: the ACP SDK is pinned to 2.4.0", () => {
+test("session update union: the ACP SDK is pinned to 2.12.0", () => {
   const pkg = JSON.parse(readFileSync(join(sdkRoot, "package.json"), "utf8"));
-  assert.equal(pkg.version, "2.4.0", "the ACP schema/transport SDK is pinned at 2.4.0");
+  assert.equal(pkg.version, "2.12.0", "the ACP schema/transport SDK is pinned at 2.12.0");
 });
 
 test("session update union: SessionUpdate is not redefined or shadowed in fork src", () => {
@@ -82,7 +89,7 @@ test("session update union: SessionUpdate is not redefined or shadowed in fork s
   }
 });
 
-test("session update union: variant set matches SDK 2.4.0 (no unexpected shape drift)", () => {
+test("session update union: variant set matches SDK 2.12.0 (no unexpected shape drift)", () => {
   const dts = readFileSync(
     join(sdkRoot, "dist", "v1", "unstable", "schema", "types.gen.d.ts"),
     "utf8",
@@ -97,7 +104,7 @@ test("session update union: variant set matches SDK 2.4.0 (no unexpected shape d
   assert.deepEqual(
     [...found].sort(),
     [...EXPECTED_VARIANTS].sort(),
-    "the SessionUpdate discriminated-union variant set drifted from the expected 2.4.0 set",
+    "the SessionUpdate discriminated-union variant set drifted from the expected 2.12.0 set",
   );
 });
 
