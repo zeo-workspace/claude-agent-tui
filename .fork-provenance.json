@@ -13,19 +13,19 @@
   },
   "upstreamDependencyKeys": ["@agentclientprotocol/sdk", "@anthropic-ai/claude-agent-sdk", "zod"],
   "dependencyPinAnchor": {
-    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0).",
-    "sha": "720bbb3e4c65874775a0bb9418799baf4b6e3680",
-    "pr": "#1509",
-    "firstReleasedIn": "v0.100.0",
-    "takenOn": "2026-11-04",
+    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0). Re-anchored 2026-11-29 from 720bbb3e (#1509, ACP SDK 2.4.0).",
+    "sha": "d5be0e5827fb111e5e95020d76920fe8a59e671b",
+    "pr": "#1711",
+    "firstReleasedIn": "v0.112.0",
+    "takenOn": "2026-11-29",
     "pins": {
-      "@agentclientprotocol/sdk": "2.4.0"
+      "@agentclientprotocol/sdk": "2.12.0"
     },
     "raisedPastAnchor": {
       "@anthropic-ai/claude-agent-sdk": {
-        "version": "0.3.318",
-        "anchorHad": "0.3.316",
-        "why": "story 071: the operator chose the newest agent SDK, inside the seven-day cooldown (waived 2026-11-03); its exact pin is guarded by test/fork-deps.test.ts"
+        "version": "0.3.332",
+        "anchorHad": "0.3.331",
+        "why": "batch 0 (2026-11-29): the operator chose the newest agent SDK (seven-day cooldown waived 2026-11-19); upstream main still pins 0.3.331; its exact pin is guarded by test/fork-deps.test.ts"
       }
     }
   },
