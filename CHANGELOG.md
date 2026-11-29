@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.8](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.7...v0.17.8) (2026-11-29)
+
+
+### Documentation
+
+* README tracks Agent SDK 0.3.331; release notes point at CHANGELOG.md ([#200](https://github.com/zeo-workspace/claude-agent-tui/issues/200)) ([2a6ad1d](https://github.com/zeo-workspace/claude-agent-tui/commit/2a6ad1d71d0e0373b9aaa040688b33c0cb6093bb))
+
+
+### Infrastructure
+
+* **deps:** ACP SDK 2.12.0, agent SDK 0.3.332, and the dev toolchain at latest ([#201](https://github.com/zeo-workspace/claude-agent-tui/issues/201)) ([b8d0a1f](https://github.com/zeo-workspace/claude-agent-tui/commit/b8d0a1f0728b82987318061028d63ffabf984787))
+* **deps:** bump actions/create-github-app-token from 3.3.0 to 3.4.0 ([#195](https://github.com/zeo-workspace/claude-agent-tui/issues/195)) ([ff5858d](https://github.com/zeo-workspace/claude-agent-tui/commit/ff5858d6aa15c3c94b9047bbb6c975af73f98ed7))
+* **deps:** bump ossf/scorecard-action from 2.5.0 to 2.6.0 ([#197](https://github.com/zeo-workspace/claude-agent-tui/issues/197)) ([240259b](https://github.com/zeo-workspace/claude-agent-tui/commit/240259b1d59db4de477c17a4a264cecfbd7e6bb2))
+* **deps:** bump the minor group with 5 updates ([#198](https://github.com/zeo-workspace/claude-agent-tui/issues/198)) ([a300331](https://github.com/zeo-workspace/claude-agent-tui/commit/a3003310ec564f02035b4a4fc8232cd71028ee22))
+* **deps:** bump trufflesecurity/trufflehog from 3.99.9 to 3.100.0 ([#196](https://github.com/zeo-workspace/claude-agent-tui/issues/196)) ([46e2494](https://github.com/zeo-workspace/claude-agent-tui/commit/46e2494f5de66cffdeb805bc4c1d10ff5dec0c47))
+
 ## [0.17.7](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.6...v0.17.7) (2026-11-25)
 
 
