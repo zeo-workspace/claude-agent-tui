@@ -274,12 +274,12 @@ function sortByName(entries: AvailableCommand[]): AvailableCommand[] {
  * contributes nothing — this NEVER throws (an unreadable/parse failure degrades to the empty set → all
  * plugins skipped).
  *
- * @param home     the resolved home dir (the manifest lives under `home/.claude/plugins`).
+ * @param configDir the resolved Claude config dir (the manifest lives under `configDir/plugins`).
  * @param readFile the injectable UTF-8 file reader (throws on a missing manifest — caught here).
  * @returns the set of enabled marketplace names (EMPTY when the manifest is absent/malformed).
  */
-function readEnabledMarketplaces(home: string, readFile: (p: string) => string): Set<string> {
-  const path = join(home, ".claude", "plugins", "installed_plugins.json");
+function readEnabledMarketplaces(configDir: string, readFile: (p: string) => string): Set<string> {
+  const path = join(configDir, "plugins", "installed_plugins.json");
 
   let parsed: unknown;
   try {
@@ -348,14 +348,17 @@ export function discoverCommands(cwd: string, deps: DiscoverCommandsDeps = {}): 
   const builtins = deps.builtins ?? BUILTIN_COMMANDS;
 
   const home = homedir();
+  // The user and plugin tiers follow the CLI's config dir (CLAUDE_CONFIG_DIR, Zeo 0.41.0), else
+  // ~/.claude -- claude-config-dir.ts's rule, inlined: this module's tests load it from its .ts.
+  const configDir = process.env.CLAUDE_CONFIG_DIR || join(home, ".claude");
   // Ordered disk surfaces (highest precedence first) — commands scanned via `readdirMd`+`resolveEntry`,
   // skills via `readdirDirs`+`resolveSkillEntry`. A cwd command outranks a cwd skill; any cwd surface
   // outranks any user surface (R1.1 / R7). The plugin tier (R8) slots in AFTER these, before builtins.
   const userSources: readonly DiskSource[] = [
     { kind: "commands", dir: join(cwd, ".claude", "commands") }, // cwd commands — highest
     { kind: "skills", dir: join(cwd, ".claude", "skills") }, // cwd skills
-    { kind: "commands", dir: join(home, ".claude", "commands") }, // user commands
-    { kind: "skills", dir: join(home, ".claude", "skills") }, // user skills
+    { kind: "commands", dir: join(configDir, "commands") }, // user commands
+    { kind: "skills", dir: join(configDir, "skills") }, // user skills
   ];
 
   const byName = new Map<string, AvailableCommand>();
@@ -380,8 +383,8 @@ export function discoverCommands(cwd: string, deps: DiscoverCommandsDeps = {}): 
   // `installed_plugins.json`. For each enabled marketplace (dirs already sorted), fold its `commands`
   // then its `skills`; first-wins means any plugin name already claimed by a cwd/user surface is DROPPED
   // (R8.1). A missing marketplaces dir / manifest degrades to skipping plugins (never throws).
-  const marketplacesDir = join(home, ".claude", "plugins", "marketplaces");
-  const enabled = readEnabledMarketplaces(home, readFile);
+  const marketplacesDir = join(configDir, "plugins", "marketplaces");
+  const enabled = readEnabledMarketplaces(configDir, readFile);
   for (const m of readdirDirs(marketplacesDir)) {
     if (!enabled.has(m)) continue; // treat a not-installed marketplace as disabled
     foldSource({ kind: "commands", dir: join(marketplacesDir, m, "commands") });

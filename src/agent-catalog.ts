@@ -298,7 +298,9 @@ function globDiscoverAgents(cwd: string, deps: DiscoverAgentsDeps): AgentCatalog
   const readFile = deps.readFile ?? defaultReadFile;
 
   const projectDir = join(cwd, ".claude", "agents");
-  const userDir = join(homedir(), ".claude", "agents");
+  // The user tier follows the CLI's config dir (CLAUDE_CONFIG_DIR, Zeo 0.41.0), else ~/.claude --
+  // claude-config-dir.ts's rule, inlined: this module's tests load it from its .ts, with no siblings.
+  const userDir = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "agents");
 
   const byValue = new Map<string, AgentCatalogEntry>();
   for (const dir of [projectDir, userDir]) {
