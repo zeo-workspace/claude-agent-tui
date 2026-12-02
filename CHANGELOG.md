@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.9](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.8...v0.17.9) (2026-12-02)
+
+
+### Fixed
+
+* **sessions:** follow CLAUDE_CONFIG_DIR for transcripts, user agents, commands and plugins ([#204](https://github.com/zeo-workspace/claude-agent-tui/issues/204)) ([bf135a3](https://github.com/zeo-workspace/claude-agent-tui/commit/bf135a3afcf38141152b63da774fa3143551325e))
+
+
+### Infrastructure
+
+* checkouts drop their credentials; the release App token asks only for what it uses ([#202](https://github.com/zeo-workspace/claude-agent-tui/issues/202)) ([1002392](https://github.com/zeo-workspace/claude-agent-tui/commit/100239278d53ca0e6182816aa52056cd5a34b7d4))
+
 ## [0.17.8](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.7...v0.17.8) (2026-11-29)
 
 
