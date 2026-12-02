@@ -18,3 +18,9 @@ import { stubModelCatalogSource } from "./stub-model-catalog.ts";
 
 setDefaultModelCatalogSource(stubModelCatalogSource);
 process.env[MODEL_CATALOG_ENV] ??= "builtin";
+
+// Zeo 0.41.0: an agent Zeo starts carries CLAUDE_CONFIG_DIR (the project's Claude folder), and a
+// suite run from inside such a session inherits it. The adapter reads user-level state from that
+// dir (src/claude-config-dir.ts), so a test that builds a fake ~/.claude under a scratch HOME would
+// look elsewhere. Tests start from the CLI's default; a test of the variable sets it itself.
+delete process.env.CLAUDE_CONFIG_DIR;

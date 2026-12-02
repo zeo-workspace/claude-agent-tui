@@ -18,13 +18,14 @@
 // 5583 ms turn watchdog and MUST NOT be conflated with it. This module only ever uses the
 // file-discovery watchdog.
 import { closeSync, globSync, openSync, readFileSync, readSync, statSync, watch } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { claudeConfigDir } from "./claude-config-dir.js";
 
 /**
  * Build the absolute glob pattern used to locate a session's transcript:
- * the `<sessionId>.jsonl` basename anywhere under `~/.claude/projects`, with `~` expanded via os.homedir
+ * the `<sessionId>.jsonl` basename anywhere under `<config dir>/projects` -- `CLAUDE_CONFIG_DIR`, else
+ * `~/.claude` ({@link claudeConfigDir}), `~` expanded via os.homedir
  * (globSync does NOT perform tilde expansion). Exposed so callers can report the
  * EXACT pattern they globbed in a not-found/ambiguity diagnostic without
  * re-deriving (and risking drift from) the string used by findTranscript (R1.3).
@@ -33,13 +34,13 @@ import { StringDecoder } from "node:string_decoder";
  * @returns the absolute glob pattern findTranscript passes to globSync.
  */
 export function transcriptGlob(sessionId: string): string {
-  return join(homedir(), ".claude", "projects", "**", `${sessionId}.jsonl`);
+  return join(claudeConfigDir(), "projects", "**", `${sessionId}.jsonl`);
 }
 
 /**
  * Find Claude transcript file(s) for a given session id.
  *
- * Globs the `<sessionId>.jsonl` basename anywhere under `~/.claude/projects` (`~` expanded via os.homedir)
+ * Globs the `<sessionId>.jsonl` basename anywhere under `<config dir>/projects` ({@link claudeConfigDir})
  * so the file is found independent of the cwd→dir encoding (R1.1). Returns ALL
  * matches (normally one) as absolute paths; an empty array means "not found".
  *
@@ -48,7 +49,7 @@ export function transcriptGlob(sessionId: string): string {
  */
 export function findTranscript(sessionId: string): string[] {
   // globSync returns paths relative to cwd unless the pattern is absolute, which it is here
-  // (homedir() is absolute, via transcriptGlob), so matches are absolute too. transcriptGlob
+  // (the config dir is absolute, via transcriptGlob), so matches are absolute too. transcriptGlob
   // is the single source of the pattern string.
   return globSync(transcriptGlob(sessionId));
 }
