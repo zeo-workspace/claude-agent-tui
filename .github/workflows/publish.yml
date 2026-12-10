@@ -78,9 +78,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      # npm >= 11.5 is required for OIDC trusted publishing. Pinned (was npm@latest)
-      # so the publish path has no floating toolchain (story 051 R4.1).
-      - run: npm install -g npm@11.17.0
+      # Trusted publishing needs npm >= 11.5.1. The runner's bundled npm is used as is:
+      # the npm@11.17.0 pin this step used to install published 0.17.9 (2026-12-02) and
+      # then failed v0.17.10 and v0.17.11 with ENEEDAUTH (2026-12-06, 2026-12-10), while
+      # zeo-devtools, publishing the same way on the runner's npm 11.21.3, went through.
+      # A pinned npm goes stale against the registry's OIDC exchange; installing
+      # npm@latest at publish time would be a floating toolchain (story 051 R4.1). So the
+      # step only refuses an npm too old for trusted publishing, as zeo-devtools does.
+      - name: Require npm >= 11.5.1
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          if ! printf '%s\n%s\n' 11.5.1 "${version}" | sort --version-sort --check=quiet; then
+            echo "::error::npm ${version} is older than 11.5.1, which trusted publishing requires"
+            exit 1
+          fi
+          echo "npm ${version}, node $(node --version)"
       - run: npm ci
       - run: npm run build
       - run: npm publish --provenance --access public
