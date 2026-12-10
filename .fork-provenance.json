@@ -13,21 +13,16 @@
   },
   "upstreamDependencyKeys": ["@agentclientprotocol/sdk", "@anthropic-ai/claude-agent-sdk", "zod"],
   "dependencyPinAnchor": {
-    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0). Re-anchored 2026-11-29 from 720bbb3e (#1509, ACP SDK 2.4.0).",
-    "sha": "d5be0e5827fb111e5e95020d76920fe8a59e671b",
-    "pr": "#1711",
-    "firstReleasedIn": "v0.112.0",
-    "takenOn": "2026-11-29",
+    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0). Re-anchored 2026-12-10 from d5be0e58 (#1711, ACP SDK 2.12.0): upstream took ACP SDK 2.14.0 (#1805) and agent SDK 0.3.341 (#1813), the versions this tree moved to the same day; previously re-anchored 2026-11-29 from 720bbb3e (#1509, ACP SDK 2.4.0).",
+    "sha": "c52bf4f0bac1b4d79e95e355f40d73ec752cbe2b",
+    "pr": "#1813",
+    "firstReleasedIn": "v0.117.0",
+    "takenOn": "2026-12-10",
     "pins": {
-      "@agentclientprotocol/sdk": "2.12.0"
+      "@agentclientprotocol/sdk": "2.14.0",
+      "@anthropic-ai/claude-agent-sdk": "0.3.341"
     },
-    "raisedPastAnchor": {
-      "@anthropic-ai/claude-agent-sdk": {
-        "version": "0.3.332",
-        "anchorHad": "0.3.331",
-        "why": "batch 0 (2026-11-29): the operator chose the newest agent SDK (seven-day cooldown waived 2026-11-19); upstream main still pins 0.3.331; its exact pin is guarded by test/fork-deps.test.ts"
-      }
-    }
+    "raisedPastAnchor": {}
   },
   "externalRuntimeDeps": [
     {
