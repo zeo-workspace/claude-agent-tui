@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.12](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.11...v0.17.12) (2026-12-10)
+
+
+### Infrastructure
+
+* **deps:** agent SDK 0.3.341 and ACP SDK 2.14.0, re-anchored on upstream c52bf4f0 ([#216](https://github.com/zeo-workspace/claude-agent-tui/issues/216)) ([acd8ec8](https://github.com/zeo-workspace/claude-agent-tui/commit/acd8ec8ebab91e394cd4e7a73999706a67f658fe))
+* **publish:** the npm pin was not the cause of ENEEDAUTH ([#215](https://github.com/zeo-workspace/claude-agent-tui/issues/215)) ([f11908d](https://github.com/zeo-workspace/claude-agent-tui/commit/f11908dd41909f4e42146031b396afb30ec11d2f))
+* **publish:** trusted publishing on the runner's npm, not a pinned 11.17.0 ([#213](https://github.com/zeo-workspace/claude-agent-tui/issues/213)) ([1e57cb3](https://github.com/zeo-workspace/claude-agent-tui/commit/1e57cb3fe66a330a9e416fca05718ce450af15b1))
+
 ## [0.17.11](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.10...v0.17.11) (2026-12-10)
 
 
