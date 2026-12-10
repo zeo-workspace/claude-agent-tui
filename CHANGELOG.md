@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.11](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.10...v0.17.11) (2026-12-10)
+
+
+### Fixed
+
+* **deps:** override minimatch to 11.0.10 (GHSA-3924-r96c-gp9w) ([#212](https://github.com/zeo-workspace/claude-agent-tui/issues/212)) ([3866582](https://github.com/zeo-workspace/claude-agent-tui/commit/3866582f1140e5be098f05f0e745e9ae3e743063))
+
+
+### Infrastructure
+
+* **deps:** bump trufflesecurity/trufflehog from 3.100.0 to 3.100.1 ([22f549b](https://github.com/zeo-workspace/claude-agent-tui/commit/22f549b55e2d80f66302c8ee10fcb5972c6f2ef8))
+* the trufflehog scanner version follows the action pin (3.100.1) ([8592ce6](https://github.com/zeo-workspace/claude-agent-tui/commit/8592ce650a8776eec001bb5713925e845eda3e16))
+
 ## [0.17.10](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.9...v0.17.10) (2026-12-06)
 
 
