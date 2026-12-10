@@ -78,13 +78,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-      # Trusted publishing needs npm >= 11.5.1. The runner's bundled npm is used as is:
-      # the npm@11.17.0 pin this step used to install published 0.17.9 (2026-12-02) and
-      # then failed v0.17.10 and v0.17.11 with ENEEDAUTH (2026-12-06, 2026-12-10), while
-      # zeo-devtools, publishing the same way on the runner's npm 11.21.3, went through.
-      # A pinned npm goes stale against the registry's OIDC exchange; installing
-      # npm@latest at publish time would be a floating toolchain (story 051 R4.1). So the
-      # step only refuses an npm too old for trusted publishing, as zeo-devtools does.
+      # Trusted publishing needs npm >= 11.5.1. The runner's bundled npm is used as is
+      # and this step only refuses one too old for it, as zeo-devtools does: installing
+      # a pinned npm here was an ad-hoc install at publish time (zizmor), and npm@latest
+      # would be a floating toolchain (story 051 R4.1).
+      # NOT the cause of the ENEEDAUTH that failed v0.17.10 (2026-12-06) and v0.17.11
+      # (2026-12-10): the re-publish on the runner's npm 11.19.1 failed the same way
+      # (run 48630338923). Look at the package's trusted-publisher entry on npmjs.com.
       - name: Require npm >= 11.5.1
         run: |
           set -euo pipefail
