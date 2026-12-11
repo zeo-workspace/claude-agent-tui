@@ -49,7 +49,7 @@ test("names the folder an open dialog asks about, also when claude prints it as 
   assert.equal(T.dialogDirectory("nothing here", ["/tmp/a"], "/home/x"), undefined);
 });
 
-test("an open dialog settles the wait and is answered `2` for yes", async () => {
+test("an open dialog settles the wait and is answered Down then Enter for yes (2.1.341: no numbered options)", async () => {
   const pty = new FakeTrustPty();
   const w = new T.AddDirTrustWatcher(pty, ["/tmp/u.abc"], "/home/x");
   const settled = w.settled(10_000, never);
@@ -57,7 +57,7 @@ test("an open dialog settles the wait and is answered `2` for yes", async () => 
   await settled;
   assert.equal(w.pending(), "/tmp/u.abc");
   w.answer(true);
-  assert.deepEqual(pty.written, ["2"]);
+  assert.deepEqual(pty.written, ["\x1b[B", "\r"]);
   assert.equal(w.pending(), undefined, "an answered dialog is forgotten");
   pty.emit(MAIN);
   assert.equal(w.done(), true);

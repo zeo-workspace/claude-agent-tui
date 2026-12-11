@@ -139,6 +139,10 @@ function liveBlockTypes(lines) {
   return [...types];
 }
 
+/** Item 265: the transcript records that carry the conversation (measured on claude 2.1.341). `system`
+ *  and `attachment` records carry no `message`, so they are not held to its shape. */
+const CONVERSATION_TYPES = new Set(["user", "assistant"]);
+
 // --- JSONL read ----------------------------------------------------------------------------------
 /** Parse a transcript file into the array of non-empty JSON lines. @returns {Array<Record<string, unknown>>} */
 function parseTranscript(filePath) {
@@ -275,9 +279,11 @@ async function runLive() {
   rmSync(SESSION_CWD, { recursive: true, force: true });
   mkdirSync(SESSION_CWD, { recursive: true });
 
-  // `~/.claude/projects/**​/<sessionId>.jsonl` — basename == sessionId (cwd-encoding-independent).
-  const transcriptGlob = (sessionId) =>
-    join(homedir(), ".claude", "projects", "**", `${sessionId}.jsonl`);
+  // `<config dir>/projects/**​/<sessionId>.jsonl` — basename == sessionId (cwd-encoding-independent).
+  // The config dir is CLAUDE_CONFIG_DIR when set, as for claude itself (parity round 27, item 265: the
+  // smoke looked in ~/.claude only, so a run under a scratch config dir never found its transcript).
+  const configDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  const transcriptGlob = (sessionId) => join(configDir, "projects", "**", `${sessionId}.jsonl`);
 
   const BOOT_SETTLE_MS = 3000; // let the TUI boot (it writes NO transcript at boot)
   const SUBMIT_DELAY_MS = 60; // text, then a delayed \r submits it (§5 Input)
@@ -360,14 +366,17 @@ async function runLive() {
     const { checkStopReasons, checkJsonlShape, checkContentBlockCoverage, checkAllowKeystroke } =
       await import("../dist/drift-checks.js");
 
+    // Item 265: CLI 2.1.341 also writes non-conversation records (api-request-blob, cost-state,
+    // data-flow-records…) with shapes of their own; the shape and block checks read conversation lines.
+    const conversationLines = liveLines.filter((l) => CONVERSATION_TYPES.has(l?.type));
     const handledCases = readHandledChunkCases();
-    const blockTypes = liveBlockTypes(liveLines);
+    const blockTypes = liveBlockTypes(conversationLines);
     console.error(`[smoke-live] live content-block types: [${blockTypes.join(", ")}]`);
     console.error(`[smoke-live] handled switch cases: ${handledCases.length}`);
 
     const results = [
       checkStopReasons(liveLines),
-      checkJsonlShape(liveLines),
+      checkJsonlShape(conversationLines),
       checkContentBlockCoverage(blockTypes, handledCases),
       checkAllowKeystroke(KEYSTROKE_YES),
     ];

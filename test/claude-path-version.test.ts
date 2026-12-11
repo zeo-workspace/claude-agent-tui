@@ -93,10 +93,10 @@ test("reportVersionDrift: silent when detected is null (nothing to compare) (R1.
 
 // === PROVENANCE_CLAUDE_VERSION — the pin the drift is measured against ========================
 
-// Story 063 — the pin equals the CLI the suite was verified on (2.1.312, installed 2026-10-29), so
-// start-up on that CLI logs no drift.
-test("063 PROVENANCE_CLAUDE_VERSION is the provenance pin 2.1.312", () => {
-  assert.equal(PROVENANCE_CLAUDE_VERSION, "2.1.312");
+// Story 063 — the pin equals the CLI the suite was verified on (2.1.345 since parity round 27, 2026-12-11;
+// 2.1.312 before), so start-up on that CLI logs no drift.
+test("063 PROVENANCE_CLAUDE_VERSION is the provenance pin 2.1.345", () => {
+  assert.equal(PROVENANCE_CLAUDE_VERSION, "2.1.345");
 });
 
 test("063 the pin equals .fork-provenance.json's claude entry", () => {
@@ -107,6 +107,6 @@ test("063 the pin equals .fork-provenance.json's claude entry", () => {
 
 test("063 no drift report for the verified CLI against the pin", () => {
   const calls: string[] = [];
-  reportVersionDrift("2.1.312", PROVENANCE_CLAUDE_VERSION, (...args) => calls.push(args.join(" ")));
+  reportVersionDrift("2.1.345", PROVENANCE_CLAUDE_VERSION, (...args) => calls.push(args.join(" ")));
   assert.equal(calls.length, 0);
 });

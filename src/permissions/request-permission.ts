@@ -96,12 +96,18 @@ export class ToolUseCorrelator {
   private readonly seen = new Map<string, number>();
   /** ids already consumed by a permission decision — a second consume is a duplicate (re-entrancy). */
   private readonly consumed = new Set<string>();
+  /** Item 261: ids seeded from a hook payload that no JSONL line has confirmed yet. */
+  private readonly payloadOnly = new Set<string>();
 
   /**
    * Record a JSONL `tool_use.id` from the story-015 watcher. Increments its count so a second
    * observation marks it duplicate. Returns true on the FIRST registration, false on a duplicate.
    */
   register(toolUseId: string): boolean {
+    // Parity round 27, item 261: the first JSONL line of an id the hook payload already seeded is the
+    // SAME tool_use, not a second one. A subagent on CLI 2.1.345 writes its line before the hook fires,
+    // the gate's nudge then reads it, and counting it twice denied every subagent tool as a duplicate.
+    if (this.payloadOnly.delete(toolUseId)) return true;
     const count = this.seen.get(toolUseId) ?? 0;
     this.seen.set(toolUseId, count + 1);
     return count === 0;
@@ -116,7 +122,10 @@ export class ToolUseCorrelator {
    * observation of the same id (post-decision) is harmless: the id is already consumed by then.
    */
   ensureRegistered(toolUseId: string): void {
-    if ((this.seen.get(toolUseId) ?? 0) === 0) this.seen.set(toolUseId, 1);
+    if ((this.seen.get(toolUseId) ?? 0) === 0) {
+      this.seen.set(toolUseId, 1);
+      this.payloadOnly.add(toolUseId);
+    }
   }
 
   /** True iff `toolUseId` was observed EXACTLY once in the JSONL and has not yet been consumed. */
