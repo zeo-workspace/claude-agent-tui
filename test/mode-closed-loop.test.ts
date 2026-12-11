@@ -60,9 +60,11 @@ function makeAgent(confirmMode: string) {
     watcher: { stop() {}, notifyEndOfTurn() {} },
     cwd: args.cwd,
   });
-  // The transcript already shows the target mode → the first re-read confirms, so the loop converges
-  // on a single step (no hang) and we can assert the raw byte it wrote.
-  const getMessages = async () => [permissionModeMsg(confirmMode)] as never;
+  // The transcript shows the target mode once a Shift+Tab was written → the first re-read after it
+  // confirms, so the loop converges on a single step (no hang) and we can assert the raw byte it wrote.
+  // Before any keystroke it records no mode (item 262 reads the starting mode from it).
+  const getMessages = async () =>
+    (fake.writes.includes(SHIFT_TAB) ? [permissionModeMsg(confirmMode)] : []) as never;
   const agent = new ClaudeAcpAgent(client, undefined, undefined, {
     startEngine: startEngine as never,
     getMessages,

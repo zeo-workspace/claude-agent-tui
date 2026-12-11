@@ -556,8 +556,8 @@ export interface StartEngineArgs {
    * Story 034 (§9 hybrid gate): the per-session SCRATCH settings file (story-032 `injectHook`)
    * carrying the fork's `PreToolUse` hook, appended to the FRESH spawn as `--settings "<file>"`.
    * Already written BEFORE startEngine is called (blocker c ordering). Absent → ungated spawn.
-   * Fresh-path only — mirroring the story-029 `planMode` precedent, the resume argv
-   * (`buildResumeArgv`) is NOT extended here; the replay-only load path spawns nothing.
+   * Fresh AND resume paths (parity round 27, item 263: `buildResumeArgv` carries it into both
+   * halves); the replay-only load path spawns nothing.
    */
   settingsFile?: string;
   /**
@@ -910,6 +910,8 @@ export async function defaultStartEngine(args: StartEngineArgs): Promise<Started
       // Story 057 (R2.2/R2.4): re-thread the CURRENT MCP scratch path so the re-spawned `claude`
       // carries `--mcp-config "<file>"`; respawnSession regenerates the scratch before this call.
       mcpConfigFile: args.mcpConfigFile,
+      // Parity round 27, item 263: the gate's scratch settings reach the resume argv too.
+      settingsFile: args.settingsFile,
     });
     args.onSpawn?.(handle.pty);
     if (args.inPlaceRespawn) {
@@ -2556,6 +2558,13 @@ export class ClaudeAcpAgent {
     session: Session,
     target: string,
   ): Promise<void> {
+    // Parity round 27, item 262: start from the mode Claude Code is really in. On CLI 2.1.345 an account
+    // can start in `auto` while this adapter believed `default`; the Shift+Tab loop then counted from the
+    // wrong place. The transcript's latest `permission-mode` record is the truth when there is one.
+    if (CYCLABLE_MODES.has(target)) {
+      const recorded = await this.readLatestPermissionModeSafely(sessionId, session);
+      if (recorded !== undefined) this.setBelievedMode(session, recorded);
+    }
     if (target === session.modes.currentModeId) return; // no-op change applies nothing to the TUI
     // Idle-guard (design §9 / R3.8): driving/re-spawning is mutually exclusive with a turn in flight
     // (incl. the story-031 cancel ladder, observed as a live turnDetector) and with a re-spawn already
@@ -2695,8 +2704,39 @@ export class ClaudeAcpAgent {
       const before = session.modes.currentModeId;
       session.pty.write(MODE_CYCLE_KEY); // raw \x1b[Z (Shift+Tab) — never via sendPrompt
       const observed = await this.awaitModeChange(sessionId, session, before);
-      if (observed === undefined) return; // Δt elapsed with no confirming event → abort (no hang)
-      session.modes.currentModeId = observed; // reconcile local state from the transcript truth
+      if (observed === undefined) break; // Δt elapsed with no confirming event → abort (no hang)
+      this.setBelievedMode(session, observed); // reconcile local state from the transcript truth
+    }
+    if (session.modes.currentModeId === target) return;
+    // Parity round 27, item 262: a drive that did not converge used to return as a success, leaving the
+    // panel on the target while the CLI stayed elsewhere. Tell the panel the real mode, then fail.
+    const actual = session.modes.currentModeId;
+    await this.client.sessionUpdate({
+      sessionId,
+      update: { sessionUpdate: "current_mode_update", currentModeId: actual },
+    });
+    throw new Error(`Claude Code did not reach permission mode "${target}"; it is in "${actual}"`);
+  }
+
+  /** Item 262: record the mode the CLI is in, on both the mode state and the `mode` config option. */
+  private setBelievedMode(session: Session, mode: string): void {
+    if (session.modes.currentModeId === mode) return;
+    session.modes = { ...session.modes, currentModeId: mode };
+    session.configOptions = session.configOptions.map((o) =>
+      o.id === "mode" && typeof o.currentValue === "string" ? { ...o, currentValue: mode } : o,
+    );
+  }
+
+  /** Item 262: {@link readLatestPermissionMode}, but a transcript that cannot be read yet (a session
+   *  before its first interaction) gives undefined instead of failing the mode change. */
+  private async readLatestPermissionModeSafely(
+    sessionId: string,
+    session: Session,
+  ): Promise<string | undefined> {
+    try {
+      return await this.readLatestPermissionMode(sessionId, session);
+    } catch {
+      return undefined;
     }
   }
 
@@ -2819,6 +2859,10 @@ export class ClaudeAcpAgent {
         // Story 057 (R2.4): the freshly-regenerated MCP scratch path (see above) → `--mcp-config` on
         // the re-spawned `claude`, so it carries the current MCP config.
         mcpConfigFile: session.mcpConfigFile,
+        // Parity round 27, item 263: the re-spawned `claude` reads the SAME gate's scratch settings, so
+        // the hook the rebound gate answers is configured in the new process too.
+        settingsFile:
+          session.gate && !session.gate.isTorndown ? session.gate.settingsPath : undefined,
         sessions: this.engines,
         onEvent: (sid) => void this.pumpUpdates(sid),
       });
@@ -4104,16 +4148,16 @@ export class ClaudeAcpAgent {
     const taskState: TaskState = new Map();
 
     // === SEAM(034) §9 hybrid gate: set up the per-session permission gate BEFORE the spawn =======
-    // FRESH spawns only (the resume argv is not extended — the story-029 planMode precedent — and a
-    // replay-only load spawns nothing). Ordering is load-bearing (GATE_FINDINGS blocker c): the
+    // Every spawn: fresh, resume and fork (parity round 27, item 263 — the resume argv now carries
+    // `--settings`; before, a resumed session ran ungated). A replay-only load spawns nothing. Ordering is load-bearing (GATE_FINDINGS blocker c): the
     // loopback hook server must be LIVE and the scratch settings ON DISK before claude starts,
     // because claude reads settings only at startup — a late write misses the first tool call.
     // Setup is fast (one port bind + one tmp-file write) so the story-028 fast-boot contract holds.
     // On a setup failure createSession FAILS LOUDLY rather than spawning an ungated claude that
     // looks gated (the blocker-b hazard); `FORK_GATE=off` is the documented escape hatch.
-    const isFreshSpawn = !isResume && !creationOpts.forkSession && !creationOpts.replayOnly;
+    const spawnsClaude = !creationOpts.replayOnly;
     let gate: SessionGate | undefined;
-    if (this.gateEnabled && isFreshSpawn) {
+    if (this.gateEnabled && spawnsClaude) {
       gate = await setupSessionGate({
         ...this.gateOptions,
         client: this.client,

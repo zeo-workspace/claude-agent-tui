@@ -27,7 +27,7 @@
   "externalRuntimeDeps": [
     {
       "name": "claude",
-      "version": "2.1.312",
+      "version": "2.1.345",
       "resolvedFrom": "PATH",
       "npm": false,
       "note": "The claude TUI binary is an EXTERNAL runtime dependency resolved from the user's PATH, NOT an npm dependency. The PTY engine (story 013) spawns it."

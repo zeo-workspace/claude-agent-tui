@@ -300,6 +300,7 @@ export function buildResumeArgv(
   agent?: string,
   additionalDirectories?: string[],
   mcpConfigFile?: string,
+  settingsFile?: string,
 ): [string, string] {
   const pm =
     permissionMode && permissionMode !== "default" ? ` --permission-mode ${permissionMode}` : "";
@@ -319,7 +320,10 @@ export function buildResumeArgv(
   // || claude fresh fallback. NEVER `--strict-mcp-config` (R2.2): the resumed turn keeps MERGING the
   // scratch with the user's own .mcp.json/settings MCP servers. A file path keeps the JSON off the CLI.
   const mcp = mcpConfigFile ? ` --mcp-config "${mcpConfigFile}"` : "";
-  const flags = `${pm}${ef}${ag}${dirs}${mcp}`;
+  // Parity round 27, item 263: the gate's scratch settings (its PreToolUse hook) on BOTH halves. Without
+  // it a resumed or re-spawned `claude` ran every tool ungated (measured live on CLI 2.1.345).
+  const st = settingsFile ? ` --settings "${settingsFile}"` : "";
+  const flags = `${pm}${ef}${ag}${dirs}${mcp}${st}`;
   return ["-c", `claude --resume "${sessionId}"${flags} || claude${flags}`];
 }
 
@@ -361,6 +365,11 @@ export interface SpawnResumeOptions {
    * the command line. INTERACTIVE-ONLY: adds no `-p`/`--print`/`stream-json`. Absent → no flag.
    */
   mcpConfigFile?: string;
+  /**
+   * Parity round 27, item 263: the session gate's scratch settings file, carried as
+   * `--settings "<file>"` into both halves of the resume argv. Absent → no flag (ungated, gate off).
+   */
+  settingsFile?: string;
 }
 
 /**
@@ -382,6 +391,7 @@ export function spawnResumePty(opts: SpawnResumeOptions): PtyEngineHandle {
     opts.agent,
     opts.additionalDirectories,
     opts.mcpConfigFile,
+    opts.settingsFile,
   );
   const env = buildSanitizedEnv(baseEnv);
 

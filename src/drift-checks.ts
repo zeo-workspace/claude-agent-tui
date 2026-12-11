@@ -157,6 +157,19 @@ export const KNOWN_JSONL_KEYS: ReadonlySet<string> = new Set([
   "wakeupSource",
   "wireIngestContext",
   "wireToolInputs",
+  // Parity round 27, item 265: measured 2026-12-11 on claude 2.1.341 and 2.1.345 through raw PTY and
+  // tui sessions, conversation lines only (user/assistant/system/attachment), key NAMES only.
+  "agentId",
+  "attributionAgent",
+  "brief",
+  "commandOutcome",
+  "commandRun",
+  "pendingBackgroundAgentCount",
+  "promptShellHandOff",
+  "sentAtMs",
+  "toolLimits",
+  "toolResultFileRefusal",
+  "toolResultScreened",
 ]);
 
 /** The keystroke the native TUI permission prompt accepts for Yes — mirror of allow-inject.ts:29. */

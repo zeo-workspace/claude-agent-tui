@@ -76,7 +76,7 @@ async function setup(t: Parameters<NonNullable<Parameters<typeof test>[0]>>[0], 
 
 const dialog = (dir: string) => `\x1b[1;1H ${TRUST_DIALOG_MARKER}\x1b[2;3H${dir}\x1b[8;3H No, exit\x1b[9;3H Yes, add it`;
 
-test("yes: the client is asked once and claude gets `2`", async (t) => {
+test("yes: the client is asked once and claude gets Down then Enter", async (t) => {
   const s = await setup(t, "trust");
   s.pty.emit(dialog("/tmp"));
   const resolving = s.a.resolveAddDirTrust(s.sessionId, s.record);
@@ -85,7 +85,7 @@ test("yes: the client is asked once and claude gets `2`", async (t) => {
   await resolving;
   assert.equal(s.asked.length, 1);
   assert.match(s.asked[0].title, /Trust \/tmp for this session\?/);
-  assert.deepEqual(s.pty.written, ["2"]);
+  assert.deepEqual(s.pty.written, ["\x1b[B", "\r"]);
   assert.deepEqual(s.respawns, []);
   assert.deepEqual(s.record.additionalDirectories, ["/tmp", process.cwd()]);
 });

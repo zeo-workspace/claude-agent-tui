@@ -76,6 +76,11 @@ export const NATIVE_PERMISSION_PROMPT_MARKERS: readonly string[] = [
   "Yes, allow",
   "1. Yes",
   "No, and tell Claude",
+  // Measured on 2.1.341 through a raw PTY (parity round 27, item 260): the Edit prompt asks "Do you
+  // want to make this edit to <file>?", and "don't" is printed with a curly apostrophe. The 2.1.161
+  // markers above stay for older CLIs.
+  "Do you want to make this edit",
+  "Yes, and don\u2019t ask again",
 ];
 
 /**

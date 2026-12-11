@@ -7,15 +7,21 @@
 // and the session goes on. Unanswered, the dialog swallows the first prompt and the turn waits for
 // the watchdog.
 //
+// Re-measured on 2.1.341 and 2.1.345 (parity round 27, item 260): the options lost their numbers —
+// "❯ No, start without it / Yes, add it · enter to confirm · esc to exit" — and the default is now
+// "No, start without it". Typing `2` selects nothing (the CLI answers "To add it, press ↓ to Yes,
+// then Enter") and the turn hit the watchdog. Down then Enter adds the folder; Esc still exits.
+//
 // The dialog appears during `session/new`, before the client knows the session id, so it cannot be
 // asked then. This module only WATCHES the PTY and remembers which folder the open dialog names; the
 // agent asks the client at the first prompt and answers through {@link answerTrustDialog}.
 
 /** Text the CLI prints at the top of the dialog (2.1.330). */
 export const TRUST_DIALOG_MARKER = "Adding a new directory:";
-/** Keystroke that picks "Yes, add it" (the second option; measured on 2.1.330). */
-export const TRUST_YES_KEY = "2";
-/** Keystroke that cancels the dialog, which ends the claude process (measured on 2.1.330). */
+/** Keystrokes that pick "Yes, add it": Down to the second option, then Enter. Written one by one,
+ *  in order (measured on 2.1.341 and 2.1.345; not re-measured on 2.1.330). */
+export const TRUST_YES_KEYS = ["\x1b[B", "\r"] as const;
+/** Keystroke that cancels the dialog, which ends the claude process (measured on 2.1.330 and 2.1.345). */
 export const TRUST_NO_KEY = "\x1b";
 /** Footer text of claude's main screen: once seen, no dialog is open. */
 export const MAIN_SCREEN_MARKERS = ["? for shortcuts", "shift+tab to cycle"];
@@ -123,9 +129,10 @@ export class AddDirTrustWatcher {
     });
   }
 
-  /** Answer the open dialog: `2` keeps the folder, Esc refuses it (and ends claude). */
+  /** Answer the open dialog: Down then Enter keeps the folder, Esc refuses it (and ends claude). */
   answer(trust: boolean): void {
-    this.pty.write(trust ? TRUST_YES_KEY : TRUST_NO_KEY);
+    if (trust) for (const key of TRUST_YES_KEYS) this.pty.write(key);
+    else this.pty.write(TRUST_NO_KEY);
     // The screen redraws after the answer; forget what was read so the same dialog is not
     // matched twice and a dialog for the next folder is recognised on its own.
     this.buffer = "";
