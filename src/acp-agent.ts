@@ -172,6 +172,12 @@ import { translateMcpServers, writeMcpScratch, removeMcpScratch } from "./mcp-co
 import { materializeImage, cleanupMaterializedImages } from "./image-input.js";
 import { deleteSessionIfStored } from "./session-delete.js";
 import { AddDirTrustWatcher, DEFAULT_TRUST_SETTLE_MS } from "./add-dir-trust.js";
+import {
+  FirstRunWatcher,
+  claudeGlobalConfigPath,
+  firstRunMessage,
+  seedOnboarding,
+} from "./first-run.js";
 
 export const CLAUDE_CONFIG_DIR =
   process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
@@ -292,6 +298,8 @@ type Session = {
    * client does not know the session id during `session/new`. Absent when the session added no folder.
    */
   addDirTrust?: AddDirTrustWatcher;
+  /** Watches the claude PTY for a first-run screen (onboarding, folder trust); see first-run.ts. */
+  firstRun?: FirstRunWatcher;
   /**
    * Story 057 (R2.3/R2.4, sub-task 2.3) — the CURRENT MCP scratch path ({@link writeMcpScratch})
    * threaded into this session's spawn as `--mcp-config "<file>"`. Retained so {@link teardownSession}
@@ -849,6 +857,11 @@ export interface AgentDeps {
    * adapter's behaviour, not whatever the host CLI serves that day.
    */
   modelCatalogSource?: SupportedModelsSource;
+  /**
+   * Marks onboarding done in the CLI's global config before a spawn (first-run.ts). Default: the
+   * real file, skipped under `node --test` so no suite writes the user's config.
+   */
+  seedFirstRun?: () => Promise<unknown>;
 }
 
 /**
@@ -1726,6 +1739,8 @@ export class ClaudeAcpAgent {
   ) => Promise<{ summary: string; lastModified?: number } | undefined>;
   /** Story 073 (R1) — fast-mode availability probe seam; see {@link AgentDeps.fastModeProbe}. */
   private readonly fastModeProbe: FastModeProbe;
+  /** First-run seed seam; see {@link AgentDeps.seedFirstRun}. */
+  private readonly seedFirstRun: () => Promise<unknown>;
   /** Item 93 — model-picker source seam; see {@link AgentDeps.modelCatalogSource}. */
   private readonly modelCatalogSource: SupportedModelsSource | undefined;
   /** Live PTY-engine registry shared with the per-session engines (story 014 cleanup map). */
@@ -1745,6 +1760,12 @@ export class ClaudeAcpAgent {
     this.startEngine = deps.startEngine ?? defaultStartEngine;
     this.fastModeProbe = deps.fastModeProbe ?? defaultFastModeProbe;
     this.modelCatalogSource = deps.modelCatalogSource;
+    this.seedFirstRun =
+      deps.seedFirstRun ??
+      (() =>
+        process.env.NODE_TEST_CONTEXT
+          ? Promise.resolve("skipped")
+          : seedOnboarding(claudeGlobalConfigPath()));
     // Story 043 (R2.1): when liveDiff is ON, the live JSONL reader is the diff-enriched reader
     // (getSessionMessages + uuid→toolUseResult hydration), which restores the story-021 Edit/Write
     // diff on BOTH the live pump and the session/load replay (both read this.getMessages once). The
@@ -2086,6 +2107,7 @@ export class ClaudeAcpAgent {
     // Parity round 26 (item 238): answer an open `--add-dir` trust dialog before anything is typed,
     // or the prompt would land in the dialog. Awaited only while a watcher is live, so a session
     // with no added folder keeps the synchronous submit below (R2.3).
+    if (sessionRecord.firstRun) await this.checkFirstRun(sessionRecord);
     if (sessionRecord.addDirTrust) await this.resolveAddDirTrust(params.sessionId, sessionRecord);
 
     // === SEAM(030) — Degrau-2 ACP-side input (R1, R1.2, R5, R5.1, R5.2). The Degrau-1 read-only
@@ -2840,9 +2862,11 @@ export class ClaudeAcpAgent {
       // transcript is reattached on resume (R3.4) or freshly created on the pre-interaction path; the
       // flags flow into the flag-carrying spawn argv (fresh `buildClaudeCmd` or `buildResumeArgv`).
       let addDirTrust: AddDirTrustWatcher | undefined;
+      let firstRun: FirstRunWatcher | undefined;
       const started = await this.startEngine({
         onSpawn: (pty) => {
           addDirTrust = this.watchAddDirTrust(pty, session.additionalDirectories);
+          firstRun = new FirstRunWatcher(pty);
         },
         sessionId,
         cwd: session.cwd,
@@ -2882,6 +2906,8 @@ export class ClaudeAcpAgent {
       }
       session.addDirTrust?.dispose();
       session.addDirTrust = addDirTrust;
+      session.firstRun?.dispose();
+      session.firstRun = firstRun;
       if (change.permissionMode) {
         session.modes = { ...session.modes, currentModeId: change.permissionMode };
       }
@@ -2901,6 +2927,27 @@ export class ClaudeAcpAgent {
     session.gateExitHook = undefined;
     engine?.kill();
     engine?.cleanup();
+  }
+
+  /**
+   * Fail the prompt while a first-run screen blocks the hidden CLI, instead of typing into it and
+   * waiting for a turn that never starts. Folder trust is never answered here (first-run.ts).
+   */
+  private async checkFirstRun(session: Session): Promise<void> {
+    const watcher = session.firstRun;
+    if (!watcher) return;
+    await watcher.settled(DEFAULT_TRUST_SETTLE_MS, this.schedule);
+    const block = watcher.blocking();
+    if (!block) {
+      if (watcher.done()) session.firstRun = undefined;
+      return;
+    }
+    this.logger.error(
+      `[first-run] event=blocked screen=${block} cwd=${JSON.stringify(session.cwd)}`,
+    );
+    throw new Error(
+      firstRunMessage(block, session.cwd, process.env.CLAUDE_CONFIG_DIR || undefined),
+    );
   }
 
   /** Parity round 26 (item 238): a trust-dialog watcher for a PTY started with `--add-dir` folders. */
@@ -4176,10 +4223,13 @@ export class ClaudeAcpAgent {
     // file-discovery watchdog) surfaces as resourceNotFound so the client can recover.
     let started: StartedEngine;
     let addDirTrust: AddDirTrustWatcher | undefined;
+    let firstRun: FirstRunWatcher | undefined;
+    if (!creationOpts.replayOnly) await this.seedFirstRun();
     try {
       started = await this.startEngine({
         onSpawn: (pty) => {
           if (!creationOpts.replayOnly) addDirTrust = this.watchAddDirTrust(pty, additionalDirs);
+          if (!creationOpts.replayOnly) firstRun = new FirstRunWatcher(pty);
         },
         sessionId: isResume || creationOpts.forkSession ? requestedSessionId : undefined,
         cwd: params.cwd,
@@ -4323,6 +4373,7 @@ export class ClaudeAcpAgent {
       // respawnSession can re-thread the SAME `--add-dir` scope into the in-place re-spawn.
       additionalDirectories: additionalDirs,
       addDirTrust,
+      firstRun,
       // Story 057 (R2.3/R2.4): the CURRENT MCP scratch path (for teardown removal + re-spawn regen)
       // and the RAW ACP server array (so respawnSession can re-translate + regenerate the scratch).
       mcpConfigFile,
