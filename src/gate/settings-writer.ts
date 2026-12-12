@@ -63,7 +63,15 @@ export interface HttpHookEntry {
   onFailure: "block";
 }
 
-/** The `{ matcher, hooks:[…] }` group as it appears under `PreToolUse`, plus the fork sentinel key. */
+/**
+ * The events the fork's group is written under. Parity round 27, item 253: a shell command embedded
+ * in a skill or slash command fires only `PreSkillShellCommand` when an allow rule or the skill's
+ * `allowed-tools` lets it run (CLI 2.1.345, measured), so the gate listens there too. Needs CLI
+ * 2.1.332 or later, which added the event.
+ */
+export const GATED_HOOK_EVENTS = ["PreToolUse", "PreSkillShellCommand"] as const;
+
+/** The `{ matcher, hooks:[…] }` group as it appears under each gated event, plus the fork sentinel key. */
 export interface PreToolUseGroup {
   matcher: string;
   hooks: HttpHookEntry[];
@@ -179,7 +187,9 @@ export interface SettingsLike {
  */
 export function mergeHook(prior: SettingsLike | null, group: PreToolUseGroup): SettingsLike {
   if (prior === null || prior === undefined) {
-    return { hooks: { PreToolUse: [structuredClone(group)] } };
+    return {
+      hooks: Object.fromEntries(GATED_HOOK_EVENTS.map((e) => [e, [structuredClone(group)]])),
+    };
   }
   if (typeof prior !== "object" || Array.isArray(prior)) {
     throw new Error(
@@ -191,13 +201,12 @@ export function mergeHook(prior: SettingsLike | null, group: PreToolUseGroup): S
   if (typeof merged.hooks !== "object" || merged.hooks === null || Array.isArray(merged.hooks)) {
     merged.hooks = {};
   }
-  const hooks = merged.hooks as { PreToolUse?: unknown[]; [k: string]: unknown };
-  if (!Array.isArray(hooks.PreToolUse)) {
-    hooks.PreToolUse = [];
+  const hooks = merged.hooks as Record<string, unknown>;
+  for (const event of GATED_HOOK_EVENTS) {
+    const groups = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]) : [];
+    // Drop any prior fork group (idempotent re-inject) but keep every user group, then append ours.
+    hooks[event] = [...groups.filter((g) => !isForkHookGroup(g)), structuredClone(group)];
   }
-  // Drop any prior fork group (idempotent re-inject) but keep every user group, then append ours.
-  hooks.PreToolUse = hooks.PreToolUse.filter((g) => !isForkHookGroup(g));
-  hooks.PreToolUse.push(structuredClone(group));
   return merged;
 }
 
@@ -444,15 +453,17 @@ export async function restore(backup: Backup): Promise<RestoreResult> {
     const text = currentBytes.toString("utf8").trim();
     const parsed = text.length === 0 ? {} : parsePriorSettings(text);
     const next = structuredClone(parsed) as SettingsLike;
-    const hooks = next.hooks as { PreToolUse?: unknown[]; [k: string]: unknown } | undefined;
+    const hooks = next.hooks as Record<string, unknown> | undefined;
 
     let removedSomething = false;
-    if (hooks && Array.isArray(hooks.PreToolUse)) {
-      const before = hooks.PreToolUse.length;
-      hooks.PreToolUse = hooks.PreToolUse.filter((g) => !isForkHookGroup(g));
-      removedSomething = hooks.PreToolUse.length < before;
-      if (hooks.PreToolUse.length === 0) {
-        delete hooks.PreToolUse;
+    if (hooks && typeof hooks === "object") {
+      for (const event of GATED_HOOK_EVENTS) {
+        const groups = hooks[event];
+        if (!Array.isArray(groups)) continue;
+        const kept = groups.filter((g) => !isForkHookGroup(g));
+        removedSomething ||= kept.length < groups.length;
+        if (kept.length === 0) delete hooks[event];
+        else hooks[event] = kept;
       }
       if (Object.keys(hooks).length === 0) {
         delete next.hooks;

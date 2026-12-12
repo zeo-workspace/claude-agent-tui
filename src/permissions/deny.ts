@@ -26,9 +26,17 @@ export type PermissionDecision = "allow" | "deny";
 /** Process exit code that a PreToolUse hook uses to intercept the tool (the exit-2 form, §9). */
 export const HOOK_DENY_EXIT_CODE = 2;
 
-/** The §9 PreToolUse hook-specific output block carried in a decision-body response. */
+/**
+ * The hook events the gate answers. Parity round 27, item 253: `PreSkillShellCommand` (CLI 2.1.332)
+ * is the only hook that fires for a shell command embedded in a skill or slash command when an allow
+ * rule or the skill's own `allowed-tools` lets it run — `PreToolUse` never does, so without it that
+ * command ran with nobody asked. Its answer must name its own event.
+ */
+export type GateHookEvent = "PreToolUse" | "PreSkillShellCommand";
+
+/** The §9 hook-specific output block carried in a decision-body response. */
 export interface HookSpecificOutput {
-  hookEventName: "PreToolUse";
+  hookEventName: GateHookEvent;
   permissionDecision: PermissionDecision;
   /** Human-readable reason surfaced to the TUI/log; never silently empty on a deny. */
   permissionDecisionReason: string;
@@ -45,6 +53,8 @@ export interface DenyToolCall {
   toolName: string;
   /** The correlation key — hook `tool_use_id` == JSONL `tool_use.id`. */
   toolUseId: string;
+  /** The event being answered; absent means `PreToolUse` (every caller before item 253). */
+  hookEventName?: GateHookEvent;
 }
 
 /**
@@ -69,7 +79,7 @@ export function defaultDenyReason(toolCall: DenyToolCall): string {
 export function denyDecision(toolCall: DenyToolCall, reason?: string): HookResponse {
   return {
     hookSpecificOutput: {
-      hookEventName: "PreToolUse",
+      hookEventName: toolCall.hookEventName ?? "PreToolUse",
       permissionDecision: "deny",
       permissionDecisionReason: reason ?? defaultDenyReason(toolCall),
     },
@@ -88,7 +98,7 @@ export function denyDecision(toolCall: DenyToolCall, reason?: string): HookRespo
 export function allowDecision(toolCall: DenyToolCall, reason?: string): HookResponse {
   return {
     hookSpecificOutput: {
-      hookEventName: "PreToolUse",
+      hookEventName: toolCall.hookEventName ?? "PreToolUse",
       permissionDecision: "allow",
       permissionDecisionReason:
         reason ?? `Allowed by the Zed permission gate (tool "${toolCall.toolName}").`,

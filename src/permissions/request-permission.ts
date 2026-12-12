@@ -164,6 +164,8 @@ export interface RequestPermissionOptions {
   dialogToolCallId?: string;
   /** Story 054 — the subagent's label, named in the prompt title alongside the inner tool. */
   subagentLabel?: string;
+  /** Item 253 — a full title that replaces the tool-name one (a skill's embedded shell command). */
+  title?: string;
 }
 
 /**
@@ -175,7 +177,16 @@ export interface RequestPermissionOptions {
  *   `'deny'` otherwise.
  */
 export async function requestPermission(opts: RequestPermissionOptions): Promise<"allow" | "deny"> {
-  const { client, sessionId, toolCall, correlator, onWarn, dialogToolCallId, subagentLabel } = opts;
+  const {
+    client,
+    sessionId,
+    toolCall,
+    correlator,
+    onWarn,
+    dialogToolCallId,
+    subagentLabel,
+    title,
+  } = opts;
 
   // 1) Correlate by tool_use.id BEFORE asking — an uncorrelated/duplicate call is denied, not prompted.
   const correlation = correlator.decide(toolCall.toolUseId);
@@ -202,9 +213,10 @@ export async function requestPermission(opts: RequestPermissionOptions): Promise
         // the inner id. A main-chain call (no subagentLabel) stays byte-identical: bare tool name.
         toolCallId: dialogToolCallId ?? toolCall.toolUseId,
         title:
-          subagentLabel !== undefined
+          title ??
+          (subagentLabel !== undefined
             ? `${toolCall.toolName} · from the ${subagentLabel} agent`
-            : toolCall.toolName,
+            : toolCall.toolName),
         rawInput: toolCall.toolInput,
       },
       options: buildPermissionOptions(),
