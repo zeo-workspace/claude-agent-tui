@@ -178,6 +178,7 @@ import {
   firstRunMessage,
   seedOnboarding,
 } from "./first-run.js";
+import { slashCommandName, unknownCommandMessage, watchUnknownCommand } from "./unknown-command.js";
 
 export const CLAUDE_CONFIG_DIR =
   process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
@@ -2177,12 +2178,27 @@ export class ClaudeAcpAgent {
     sessionRecord.turnCancel = cancel;
     detector.beginTurn();
 
+    // Item 267: a slash command the CLI does not know shows only on the screen (no transcript line),
+    // so watch the PTY for it and end the turn at once instead of waiting for the 120 s watchdog.
+    const commandName = slashCommandName(outgoing);
+    let unknownCommand = false;
+    const unknownWatch = commandName
+      ? watchUnknownCommand(sessionRecord.pty, commandName, () => {
+          unknownCommand = true;
+          this.logger.error(
+            `[unknown-command] sessionId=${params.sessionId} event=unknown command=/${commandName}`,
+          );
+          cancel();
+        })
+      : undefined;
+
     // (3) Submit with the §8 convention (single-line: write→delayed \r; multi-line: bracketed-paste).
     // On a PTY-write failure, reject the pending prompt via the throw — markCancelled clears the
     // detector's Δt + watchdog timers so nothing is left hung — rather than swallowing the error.
     try {
       sendPrompt(sessionRecord.pty, outgoing, this.schedule);
     } catch (e) {
+      unknownWatch?.dispose();
       detector.markCancelled();
       sessionRecord.turnDetector = undefined;
       sessionRecord.turnCancel = undefined;
@@ -2195,8 +2211,11 @@ export class ClaudeAcpAgent {
     // (4) Resolve ONLY via the detector's terminal boundary. The pump feeds raw JSONL messages to
     // `sessionRecord.turnDetector`; this method emits NO `client.sessionUpdate` (the pump owns that).
     try {
-      return await promise;
+      const response = await promise;
+      if (unknownCommand && commandName) throw new Error(unknownCommandMessage(commandName));
+      return response;
     } finally {
+      unknownWatch?.dispose();
       sessionRecord.turnDetector = undefined;
       sessionRecord.turnCancel = undefined;
       // Story 058 (R2.1/R2.2): the turn is over — resolved OR cancelled (both settle this same
