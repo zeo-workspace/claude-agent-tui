@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.14](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.13...v0.17.14) (2026-12-12)
+
+
+### Fixed
+
+* **gate:** ask before a skill's embedded shell command runs (item 253) ([#223](https://github.com/zeo-workspace/claude-agent-tui/issues/223)) ([dd42b7e](https://github.com/zeo-workspace/claude-agent-tui/commit/dd42b7ec0454cb2e43ea7ac29f695b4c871260d6))
+
 ## [0.17.13](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.12...v0.17.13) (2026-12-11)
 
 
