@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.15](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.14...v0.17.15) (2026-12-12)
+
+
+### Fixed
+
+* **engine:** resume claude on a loaded session's first prompt; baseline the detector after resume (item 266) ([#227](https://github.com/zeo-workspace/claude-agent-tui/issues/227)) ([f3ac3bf](https://github.com/zeo-workspace/claude-agent-tui/commit/f3ac3bf7756816ebbe72b1c52d0cf18a9f839ed6))
+* **engine:** seed onboarding; fail the prompt on the folder-trust check ([#225](https://github.com/zeo-workspace/claude-agent-tui/issues/225)) ([8c4d2f1](https://github.com/zeo-workspace/claude-agent-tui/commit/8c4d2f126de91374b8a055f9556d791585ea13f4))
+
 ## [0.17.14](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.13...v0.17.14) (2026-12-12)
 
 
