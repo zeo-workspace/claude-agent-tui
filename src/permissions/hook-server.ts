@@ -22,7 +22,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { appendFileSync } from "node:fs";
 import { LOOPBACK_HOST } from "../gate/port.js";
 import { DEFAULT_HOOK_TIMEOUT_SECONDS, FORK_HOOK_MARKER_PATH } from "../gate/settings-writer.js";
-import { allowDecision, denyDecision, type HookResponse } from "./deny.js";
+import { allowDecision, denyDecision, type GateHookEvent, type HookResponse } from "./deny.js";
 
 /** The §9 `PreToolUse` http payload shape (GATE_FINDINGS keystone 1.3). All fields optional on parse
  *  so a malformed body fails closed rather than throwing — a missing tool_use_id is itself a deny. */
@@ -38,6 +38,10 @@ export interface PreToolUsePayload {
   /** Story 055 (R2.1) — present ONLY on a subagent-internal tool: the subagent's own id and type. */
   agent_id?: string;
   agent_type?: string;
+  /** Item 253 — `PreSkillShellCommand` only: the skill or command whose text holds the shell command. */
+  command_name?: string;
+  /** Item 253 — `PreSkillShellCommand` only: who started the load (`user`, `claude` or `other`). */
+  invoked_by?: string;
 }
 
 /** The normalized tool call forwarded to the decider (camelCase, the shape request-permission uses). */
@@ -52,6 +56,10 @@ export interface ForwardedToolCall {
   /** Story 055 (R2.1/R2.2) — the subagent's type (`agent_type`); the dialog label source. Undefined
    *  for a main-chain tool. There is NO parent tool_use.id in the payload (grouping is best-effort). */
   agentType?: string;
+  /** Item 253 — the event that fired; `PreSkillShellCommand` names no tool call in the transcript. */
+  hookEventName?: GateHookEvent;
+  /** Item 253 — the skill or command that embeds the shell command (`PreSkillShellCommand` only). */
+  commandName?: string;
 }
 
 /** Story 064 — a deny that carries a custom `permissionDecisionReason` (e.g. the AskUserQuestion
@@ -188,6 +196,10 @@ export function parsePayload(raw: string): ForwardedToolCall | null {
     // main-chain payload omits them → both stay undefined.
     agentId: typeof parsed.agent_id === "string" ? parsed.agent_id : undefined,
     agentType: typeof parsed.agent_type === "string" ? parsed.agent_type : undefined,
+    // Item 253: the gate registers only these two events, so anything else is PreToolUse.
+    hookEventName:
+      parsed.hook_event_name === "PreSkillShellCommand" ? "PreSkillShellCommand" : "PreToolUse",
+    commandName: typeof parsed.command_name === "string" ? parsed.command_name : undefined,
   };
 }
 

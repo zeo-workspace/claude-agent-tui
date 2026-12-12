@@ -91,7 +91,12 @@ test("4.1 the round-trip differs from the original ONLY by the fork hook at mid-
 
   // Compute the mid-cycle doc with the fork hook surgically stripped — it must equal the original.
   const mid = JSON.parse(await fs.readFile(settingsPath, "utf8"));
-  mid.hooks.PreToolUse = (mid.hooks.PreToolUse as unknown[]).filter((g) => !SW.isForkHookGroup(g));
+  // Item 253: the fork group sits under every gated event; an event only the fork used goes away.
+  for (const event of SW.GATED_HOOK_EVENTS) {
+    const kept = ((mid.hooks[event] ?? []) as unknown[]).filter((g) => !SW.isForkHookGroup(g));
+    if (kept.length === 0 && !(event in original.hooks)) delete mid.hooks[event];
+    else mid.hooks[event] = kept;
+  }
   assert.deepEqual(mid, original, "stripping ONLY the fork hook yields exactly the original (R5.2)");
 
   await SW.restore(backup);

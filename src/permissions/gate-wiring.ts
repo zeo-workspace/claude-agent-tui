@@ -492,6 +492,8 @@ class SessionGateImpl implements SessionGate {
     if (call.permissionMode === "bypassPermissions") return "allow";
     if (call.permissionMode === "acceptEdits" && EDIT_TOOLS.has(call.toolName)) return "allow";
 
+    if (call.hookEventName === "PreSkillShellCommand") return this.decideSkillShell(call);
+
     // Kick the pump so the freshest JSONL (carrying this call's `tool_use` line) is re-read NOW.
     try {
       this.nudge?.();
@@ -581,6 +583,46 @@ class SessionGateImpl implements SessionGate {
           // Return the allow body FIRST (claude is blocked on this response); sweep out of band.
           this.armAllowSweep(call);
         }
+        return decision;
+      } finally {
+        stopHeartbeat();
+      }
+    });
+  }
+
+  /**
+   * Parity round 27, item 253 — a shell command embedded in a skill or slash command. Its id
+   * (`<uuid>:inner:preamble-0` on CLI 2.1.345) names no tool call in the transcript, so the JSONL
+   * correlation would wait for a line that never comes and then deny: the payload is the only source,
+   * and it is seeded as such. The prompt names the skill, since the model did not choose this command.
+   */
+  private async decideSkillShell(call: ForwardedToolCall): Promise<ToolDecision> {
+    const sessionId = this.sessionId ?? call.sessionId;
+    if (!sessionId) {
+      this.warn(
+        `[gate §9] FAIL CLOSED: PreSkillShellCommand ${call.toolUseId} arrived before the gate was ` +
+          `bound to an ACP session — denying.`,
+      );
+      return "deny";
+    }
+    this.correlator.ensureRegistered(call.toolUseId);
+    const source = call.commandName ? ` · from the /${call.commandName} skill` : " · from a skill";
+    return this.enqueuePermission(async () => {
+      const stopHeartbeat = this.startPermissionHeartbeat();
+      try {
+        const decision = await requestPermission({
+          client: this.opts.client,
+          sessionId,
+          toolCall: {
+            toolUseId: call.toolUseId,
+            toolName: call.toolName,
+            toolInput: call.toolInput,
+          },
+          correlator: this.correlator,
+          onWarn: (m) => this.warn(m),
+          title: `${call.toolName}${source}`,
+        });
+        if (decision === "allow") this.armAllowSweep(call);
         return decision;
       } finally {
         stopHeartbeat();
