@@ -446,6 +446,18 @@ type Session = {
    */
   interacted?: boolean;
   /**
+   * Item 266 — the session came from a `session/load` and has no live `claude` yet (story 027 keeps the
+   * load replay-only). Zed reopens a thread through load, so the first prompt resumes a live `claude`
+   * on this same record ({@link promoteLoadedSession}) instead of typing into the no-op PTY.
+   */
+  replayOnly?: boolean;
+  /**
+   * Item 266 — the transcript already holds earlier turns that the detector cursor has not passed yet
+   * (a resumed or promoted session). The next prompt pumps once BEFORE it opens its turn, or the old
+   * turn's terminal `end_turn` would resolve the new prompt at once (measured live on CLI 2.1.345).
+   */
+  needsDetectorBaseline?: boolean;
+  /**
    * Story 034 (§9 / R3.3) — the per-session HYBRID permission-gate runtime: loopback `PreToolUse`
    * hook server + scratch `--settings` backup + `tool_use.id` correlator. Present only when the
    * gate is enabled AND the session spawned fresh (resume/replay paths carry no gate). The live
@@ -2107,8 +2119,23 @@ export class ClaudeAcpAgent {
     // Parity round 26 (item 238): answer an open `--add-dir` trust dialog before anything is typed,
     // or the prompt would land in the dialog. Awaited only while a watcher is live, so a session
     // with no added folder keeps the synchronous submit below (R2.3).
+    // Item 266: a reopened thread arrives through session/load, which spawns nothing; its first prompt
+    // resumes the live claude here, before the first-run and add-dir checks that watch the new PTY.
+    if (sessionRecord.replayOnly) await this.promoteLoadedSession(params.sessionId, sessionRecord);
     if (sessionRecord.firstRun) await this.checkFirstRun(sessionRecord);
     if (sessionRecord.addDirTrust) await this.resolveAddDirTrust(params.sessionId, sessionRecord);
+    // Item 266: pass the transcript's earlier turns BEFORE this turn's detector exists, so the previous
+    // turn's terminal end_turn is consumed here and never resolves the new prompt.
+    if (sessionRecord.needsDetectorBaseline) {
+      sessionRecord.needsDetectorBaseline = undefined;
+      try {
+        await this.pumpUpdates(params.sessionId);
+      } catch (error) {
+        this.logger.error(
+          `[load-resume] sessionId=${params.sessionId} event=baseline-failed error=${String(error)}`,
+        );
+      }
+    }
 
     // === SEAM(030) — Degrau-2 ACP-side input (R1, R1.2, R5, R5.1, R5.2). The Degrau-1 read-only
     // no-op is replaced by the real prompt loop: assemble the §8 PTY payload, submit it, and resolve
@@ -2829,6 +2856,14 @@ export class ClaudeAcpAgent {
     // what lets the agent/effort/mode selectors apply BEFORE the first prompt — the live gap the user hit
     // (previously this threw and the selector silently reverted). NOTE: effort no longer reaches here
     // (it is a live `/effort` inject now); the fresh path serves agent and the dontAsk/bypass modes.
+    // Item 266: a loaded session has no claude to re-spawn, and a FRESH spawn would reuse the id of a
+    // transcript that already exists. Record the change; the first prompt's resume carries it.
+    if (session.replayOnly) {
+      if (change.permissionMode) {
+        session.modes = { ...session.modes, currentModeId: change.permissionMode };
+      }
+      return;
+    }
     const fresh = !session.interacted;
     session.respawning = true;
     try {
@@ -2914,6 +2949,107 @@ export class ClaudeAcpAgent {
     } finally {
       session.respawning = false;
     }
+  }
+
+  /**
+   * Bind a freshly set-up gate to its session and live PTY, and tear it down when that PTY exits.
+   * Shared by createSession and {@link promoteLoadedSession} (item 266). Returns the exit hook.
+   */
+  private bindSessionGate(
+    sessionId: string,
+    gate: SessionGate,
+    pty: StartedEngine["pty"],
+  ): { dispose(): void } {
+    const boundGate = gate;
+    // Story 054 — the third arg is a LAZY subagent relay resolver: at decide()-time it reads the
+    // session's sidechainParentMap (populated by the pump) to map an inner tool_use id to its parent
+    // Task id + a derived label, so the gate relays a subagent tool's dialog under the parent Task
+    // (R1/R2) or fails loud (R4). A main-chain id (no map entry) returns undefined → unchanged (U1).
+    boundGate.bindSession(
+      sessionId,
+      () => void this.pumpUpdates(sessionId),
+      (innerId) => {
+        const s = this.sessions[sessionId];
+        const entry = s?.sidechainParentMap?.get(innerId);
+        if (!entry) return undefined;
+        return {
+          parentId: entry.parentId,
+          subagentLabel: deriveSubagentLabel(s?.lastMessages ?? [], entry.parentId) ?? "subagent",
+        };
+      },
+      // FIX(watchdog-permission): re-arm the end-of-turn watchdog while a permission dialog is open,
+      // so a slow human decision (JSONL silent meanwhile) is not mistaken for a dead turn.
+      () => this.sessions[sessionId]?.turnDetector?.noteActivity(),
+    );
+    boundGate.bindPty(pty as unknown as GatePty);
+    return pty.onExit(() => void boundGate.teardown());
+  }
+
+  /**
+   * Item 266 — give a loaded (replay-only) session its live `claude`, on the SAME record: `claude
+   * --resume <id>` with everything a fresh spawn carries (gate, MCP scratch, `--add-dir`, the current
+   * mode, effort and agent). Keeping the record keeps the `emitted` sets the replay seeded, so the
+   * resumed pump does not render the history a second time. The transcript exists (load found it),
+   * which is why the resume can discover it with the ordinary blocking watchdog.
+   */
+  private async promoteLoadedSession(sessionId: string, session: Session): Promise<void> {
+    let gate: SessionGate | undefined;
+    if (this.gateEnabled) {
+      gate = await setupSessionGate({
+        ...this.gateOptions,
+        client: this.client,
+        clientSupportsElicitationForm: this.clientSupportsElicitationForm,
+        onWarn: (m) => this.logger.error(m),
+      });
+    }
+    let mcpConfigFile: string | undefined;
+    let addDirTrust: AddDirTrustWatcher | undefined;
+    let firstRun: FirstRunWatcher | undefined;
+    let started: StartedEngine;
+    try {
+      if (session.mcpServers && session.mcpServers.length > 0) {
+        mcpConfigFile = await writeMcpScratch(translateMcpServers(session.mcpServers));
+      }
+      await this.seedFirstRun();
+      started = await this.startEngine({
+        onSpawn: (pty) => {
+          addDirTrust = this.watchAddDirTrust(pty, session.additionalDirectories);
+          firstRun = new FirstRunWatcher(pty);
+        },
+        sessionId,
+        cwd: session.cwd,
+        resume: true,
+        permissionMode: session.modes.currentModeId,
+        effortLevel: this.currentEffort(session),
+        agent: this.currentAgent(session),
+        additionalDirectories: session.additionalDirectories,
+        mcpConfigFile,
+        settingsFile: gate?.settingsPath,
+        sessions: this.engines,
+        onEvent: (sid) => void this.pumpUpdates(sid),
+      });
+    } catch (error) {
+      await gate?.teardown();
+      if (mcpConfigFile) await removeMcpScratch(mcpConfigFile);
+      throw new Error(`could not resume the loaded session ${sessionId} for its first prompt`, {
+        cause: error,
+      });
+    }
+    if (started.engine) this.engines.set(sessionId, started.engine);
+    session.pty = started.pty;
+    session.engine = started.engine;
+    session.watcher = started.watcher;
+    session.mcpConfigFile = mcpConfigFile;
+    session.addDirTrust = addDirTrust;
+    session.firstRun = firstRun;
+    session.gate = gate;
+    session.gateExitHook = gate ? this.bindSessionGate(sessionId, gate, started.pty) : undefined;
+    session.interacted = true;
+    session.replayOnly = undefined;
+    session.needsDetectorBaseline = true;
+    this.logger.error(
+      `[load-resume] sessionId=${sessionId} event=promoted gate=${gate ? "on" : "off"}`,
+    );
   }
 
   /**
@@ -4281,31 +4417,7 @@ export class ClaudeAcpAgent {
     // Binding happens BEFORE this method returns the sessionId to Zed, so no `session/prompt` (and
     // therefore no PreToolUse) can ever observe an unbound gate. PTY exit also tears the gate down
     // (idempotent with teardownSession) so a crashed TUI leaks no port/server/scratch.
-    if (gate) {
-      const boundGate = gate;
-      // Story 054 — the third arg is a LAZY subagent relay resolver: at decide()-time it reads the
-      // session's sidechainParentMap (populated by the pump) to map an inner tool_use id to its parent
-      // Task id + a derived label, so the gate relays a subagent tool's dialog under the parent Task
-      // (R1/R2) or fails loud (R4). A main-chain id (no map entry) returns undefined → unchanged (U1).
-      boundGate.bindSession(
-        startedSessionId,
-        () => void this.pumpUpdates(startedSessionId),
-        (innerId) => {
-          const s = this.sessions[startedSessionId];
-          const entry = s?.sidechainParentMap?.get(innerId);
-          if (!entry) return undefined;
-          return {
-            parentId: entry.parentId,
-            subagentLabel: deriveSubagentLabel(s?.lastMessages ?? [], entry.parentId) ?? "subagent",
-          };
-        },
-        // FIX(watchdog-permission): re-arm the end-of-turn watchdog while a permission dialog is open,
-        // so a slow human decision (JSONL silent meanwhile) is not mistaken for a dead turn.
-        () => this.sessions[startedSessionId]?.turnDetector?.noteActivity(),
-      );
-      boundGate.bindPty(started.pty as unknown as GatePty);
-      gateExitHook = started.pty.onExit(() => void boundGate.teardown());
-    }
+    if (gate) gateExitHook = this.bindSessionGate(startedSessionId, gate, started.pty);
 
     // Story 046: advertise the full curated model catalog (was a single static "Default" entry),
     // with the current model seeded to the safe `default`. Populating the catalog also unlocks the
@@ -4396,6 +4508,10 @@ export class ClaudeAcpAgent {
       taskState,
       gate,
       gateExitHook,
+      // Item 266: a loaded session gets its live claude on the first prompt; a resumed one must pass
+      // the transcript's earlier turns before its first prompt opens a turn.
+      replayOnly: creationOpts.replayOnly ? true : undefined,
+      needsDetectorBaseline: isResume && !creationOpts.replayOnly ? true : undefined,
     };
 
     // Story 073 (R1) — the seed model is Opus (`default`), so probe fast-mode availability out of band
