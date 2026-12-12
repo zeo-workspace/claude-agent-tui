@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.16](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.15...v0.17.16) (2026-12-12)
+
+
+### Infrastructure
+
+* **deps:** bump @babel/runtime from 7.29.16 to 7.29.17 ([#220](https://github.com/zeo-workspace/claude-agent-tui/issues/220)) ([985c0d5](https://github.com/zeo-workspace/claude-agent-tui/commit/985c0d5693a43929f7cc8bbd0214f88b0bb61b70))
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([#217](https://github.com/zeo-workspace/claude-agent-tui/issues/217)) ([00643da](https://github.com/zeo-workspace/claude-agent-tui/commit/00643daee25e3c8df04eed7162d1134e2d4c2e2e))
+* **deps:** bump cross-spawn from 7.1.1 to 7.1.2 ([#219](https://github.com/zeo-workspace/claude-agent-tui/issues/219)) ([0f4e37b](https://github.com/zeo-workspace/claude-agent-tui/commit/0f4e37b3050945fb85c689658808ae51a5d6538e))
+* **deps:** bump the minor group with 3 updates ([#218](https://github.com/zeo-workspace/claude-agent-tui/issues/218)) ([ec54a09](https://github.com/zeo-workspace/claude-agent-tui/commit/ec54a09623439335ef28bf1c8e72b1714749d1e8))
+
 ## [0.17.15](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.14...v0.17.15) (2026-12-12)
 
 
