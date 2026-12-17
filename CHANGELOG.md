@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.18](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.17...v0.17.18) (2026-12-17)
+
+
+### Fixed
+
+* parity round 28 -- claude 2.1.349 screens, account dialog, no bundled CLI ([#231](https://github.com/zeo-workspace/claude-agent-tui/issues/231)) ([14927e2](https://github.com/zeo-workspace/claude-agent-tui/commit/14927e2350fe23289883c755f91b232d3742dff1))
+
 ## [0.17.17](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.16...v0.17.17) (2026-12-12)
 
 
