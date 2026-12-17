@@ -13,16 +13,21 @@
   },
   "upstreamDependencyKeys": ["@agentclientprotocol/sdk", "@anthropic-ai/claude-agent-sdk", "zod"],
   "dependencyPinAnchor": {
-    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0). Re-anchored 2026-12-10 from d5be0e58 (#1711, ACP SDK 2.12.0): upstream took ACP SDK 2.14.0 (#1805) and agent SDK 0.3.341 (#1813), the versions this tree moved to the same day; previously re-anchored 2026-11-29 from 720bbb3e (#1509, ACP SDK 2.4.0).",
-    "sha": "c52bf4f0bac1b4d79e95e355f40d73ec752cbe2b",
-    "pr": "#1813",
-    "firstReleasedIn": "v0.117.0",
-    "takenOn": "2026-12-10",
+    "note": "The upstream commit whose package.json the ACP SDK pin was taken from. It anchors DEPENDENCY VERSIONS only and is independent of tag/sha above, which anchor the code vendored into src/ and move only with a sync story. Machine-checked by test/fork-deps.test.ts. zod is not pinned to upstream here (upstream pins exact 4.6.7; this tree keeps ^4.0.0). Re-anchored 2026-12-16 (parity round 28, item 280) from c52bf4f0 (#1813, ACP SDK 2.14.0 + agent SDK 0.3.341): upstream took ACP SDK 2.15.0 in #1848 and agent SDK 0.3.347 in #1849; this tree takes 0.3.351 (npm latest, CLI 2.1.351), past the anchor, recorded in raisedPastAnchor. Previously re-anchored 2026-12-10 from d5be0e58 (#1711) and 2026-11-29 from 720bbb3e (#1509).",
+    "sha": "a49083fd85a14759d4659be3060a23702acf5429",
+    "pr": "#1848",
+    "firstReleasedIn": "v0.118.0",
+    "takenOn": "2026-12-16",
     "pins": {
-      "@agentclientprotocol/sdk": "2.14.0",
-      "@anthropic-ai/claude-agent-sdk": "0.3.341"
+      "@agentclientprotocol/sdk": "2.15.0"
     },
-    "raisedPastAnchor": {}
+    "raisedPastAnchor": {
+      "@anthropic-ai/claude-agent-sdk": {
+        "version": "0.3.351",
+        "upstream": "0.3.347 (#1849, 164a3263)",
+        "why": "the newest SDK on npm (CLI 2.1.351); the bundle strips it and sdk-pin.env sets the dev-util/claude-code floor from it"
+      }
+    }
   },
   "externalRuntimeDeps": [
     {
