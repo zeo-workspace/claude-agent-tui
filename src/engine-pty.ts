@@ -43,10 +43,14 @@ export const FORBIDDEN_BILLING_VARS = [
 /** Opts the CLI into its task tools on every model; see {@link buildSanitizedEnv}. */
 export const TODO_TOOLS_ENV = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
 
+/** Skips the CLI's "belongs to another account" resume dialog; see {@link buildSanitizedEnv}. */
+export const DISABLE_ACCOUNT_DIALOG_ENV = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG";
+
 /**
  * Build the sanitized spawn env (§5/§10): spread the base env, set the three terminal vars
  * (`TERM`/`COLORTERM`/`FORCE_COLOR`), delete the four {@link FORBIDDEN_BILLING_VARS}, and turn
- * {@link TODO_TOOLS_ENV} on unless the base env already sets it.
+ * {@link TODO_TOOLS_ENV} and {@link DISABLE_ACCOUNT_DIALOG_ENV} on unless the base env already
+ * sets them.
  *
  * This is the SINGLE shared definition every spawn path reuses — this story's spawn and
  * story 014's `--resume` — so the deletions never drift across two hand-copied blocks
@@ -68,6 +72,12 @@ export function buildSanitizedEnv(
   // claude-agent-acp #1380), so on Opus 5.x the tui would translate no plan at all. Plus
   // injects it the same way (plan-updates.ts); a value the operator already set wins.
   env[TODO_TOOLS_ENV] ??= "1";
+  // claude 2.1.339+ asks "This session belongs to another account" when `--resume` opens a
+  // conversation another account started, in a terminal the client never sees (item 247).
+  // Operator decision 2026-12-17: continue under the current login, as the variable makes
+  // claude do (2.1.349 resumed in place in ~10 s). first-run.ts still fails the turn in 3 s if
+  // the dialog appears anyway (a CLI that ignores it). A value the operator set wins.
+  env[DISABLE_ACCOUNT_DIALOG_ENV] ??= "1";
   return env;
 }
 

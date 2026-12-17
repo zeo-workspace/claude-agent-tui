@@ -170,6 +170,30 @@ export const KNOWN_JSONL_KEYS: ReadonlySet<string> = new Set([
   "toolLimits",
   "toolResultFileRefusal",
   "toolResultScreened",
+  // Parity round 28, item 276: four keys read on 2.1.346 transcripts during the round (hub §28.0), then
+  // the keys measured 2026-12-16 on claude 2.1.349 (item 278's live probe, 537 conversation lines, key
+  // NAMES only). The refusal group comes from a `system`/`model_refusal_fallback` line; `isVirtual`,
+  // `ownNote`, `sandboxViolations` and `toolCallEnded` from `user` lines.
+  "apiErrorParams",
+  "error",
+  "failedResponseHadNoToolCall",
+  "staysIfReplyIsCut",
+  "apiRefusalCategory",
+  "apiRefusalCyberVerification",
+  "apiRefusalExplanation",
+  "direction",
+  "fallbackModel",
+  "isVirtual",
+  "originalModel",
+  "ownNote",
+  "refusalRetry",
+  "refusedMessageId",
+  "refusedUserMessageUuid",
+  "retractedMessageUuids",
+  "sandboxViolations",
+  "scope",
+  "toolCallEnded",
+  "trigger",
 ]);
 
 /** The keystroke the native TUI permission prompt accepts for Yes — mirror of allow-inject.ts:29. */

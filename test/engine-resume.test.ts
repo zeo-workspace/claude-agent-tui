@@ -78,3 +78,10 @@ test("resume id is double-quoted so it survives shell word-splitting", () => {
   // A defensive shape check: ids are uuids, but the quoting must be literal in the command.
   assert.equal(buildResumeArgv("a b")[1], `claude --resume "a b" || claude`);
 });
+
+test("resume spawns claude with CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 (item 247)", () => {
+  const { calls, spawn } = makeFakeSpawn();
+  spawnResumePty({ sessionId: "X", cwd: "/work", baseEnv: { PATH: "/usr/bin" }, spawn });
+  const env = calls[0].opts.env as Record<string, string | undefined>;
+  assert.equal(env.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG, "1");
+});

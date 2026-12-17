@@ -25,7 +25,7 @@
 // SDK as the only runtime deps; this adds none). R1.5 / C4.
 import { execFileSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 // Story 058 R3.2 — version-aware image-vision smoke (observability only; NEVER gates image:true, R3.1).
 import { reportImageVisionSmoke } from "./image-vision-smoke.js";
 
@@ -35,7 +35,7 @@ import { reportImageVisionSmoke } from "./image-vision-smoke.js";
  * binary whose version differs only triggers a soft drift *warning* (R1.2), never
  * a resolution failure.
  */
-export const PROVENANCE_CLAUDE_VERSION = "2.1.345";
+export const PROVENANCE_CLAUDE_VERSION = "2.1.349";
 
 /** Shared install hint appended to the fail-loud resolution error (R1.3). */
 const INSTALL_HINT = 'Install the Claude Code subscription CLI or ensure "claude" is on PATH.';
@@ -137,9 +137,13 @@ export interface ResolveOptions {
  * @throws Error naming the PATH lookup attempt if no executable `claude` is found.
  */
 export function resolveClaudePath(opts: ResolveOptions = {}): string {
-  // PATH lookup: scan each PATH entry for an executable `claude`.
+  // PATH lookup: scan each PATH entry for an executable `claude`. Only absolute
+  // entries: an empty or relative one (`::`, `.`, `bin`) means the current
+  // directory, and the bridge runs with the user's project as its cwd, so a
+  // `claude` committed to a repository would otherwise be spawned with the
+  // user's credentials (same rule as claude-agent-acp-plus's claude-cli-path.ts).
   const pathEnv = process.env.PATH ?? "";
-  const pathEntries = pathEnv.split(delimiter).filter((entry) => entry.length > 0);
+  const pathEntries = pathEnv.split(delimiter).filter((entry) => isAbsolute(entry));
   for (const entry of pathEntries) {
     const candidate = join(entry, "claude");
     if (isExecutable(candidate)) {

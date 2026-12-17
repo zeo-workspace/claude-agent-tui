@@ -51,6 +51,9 @@ const sdkRoot = join(forkRoot, "node_modules", "@agentclientprotocol", "sdk");
 // the capability, and this adapter sends neither.
 // The 2.12.0 → 2.14.0 bump (2026-12-10, schema v1.37, cooldown waived by the operator)
 // changes NO variant: ADDED=[], REMOVED=[].
+// The 2.14.0 → 2.15.0 bump (2026-12-16, parity round 28 item 280, upstream a49083fd / #1848) adds ONE
+// variant: ADDED=["session_rewound"], REMOVED=[]. It answers `session/rewind`, which this adapter does
+// not implement, so it sends none.
 const EXPECTED_VARIANTS = [
   "user_message_chunk",
   "agent_message_chunk",
@@ -73,11 +76,12 @@ const EXPECTED_VARIANTS = [
   "session_message_chunk",
   "cursor_update",
   "prompt_suggestions_update",
+  "session_rewound",
 ];
 
-test("session update union: the ACP SDK is pinned to 2.14.0", () => {
+test("session update union: the ACP SDK is pinned to 2.15.0", () => {
   const pkg = JSON.parse(readFileSync(join(sdkRoot, "package.json"), "utf8"));
-  assert.equal(pkg.version, "2.14.0", "the ACP schema/transport SDK is pinned at 2.14.0");
+  assert.equal(pkg.version, "2.15.0", "the ACP schema/transport SDK is pinned at 2.15.0");
 });
 
 test("session update union: SessionUpdate is not redefined or shadowed in fork src", () => {
@@ -91,7 +95,7 @@ test("session update union: SessionUpdate is not redefined or shadowed in fork s
   }
 });
 
-test("session update union: variant set matches SDK 2.14.0 (no unexpected shape drift)", () => {
+test("session update union: variant set matches SDK 2.15.0 (no unexpected shape drift)", () => {
   const dts = readFileSync(
     join(sdkRoot, "dist", "v1", "unstable", "schema", "types.gen.d.ts"),
     "utf8",
@@ -106,7 +110,7 @@ test("session update union: variant set matches SDK 2.14.0 (no unexpected shape 
   assert.deepEqual(
     [...found].sort(),
     [...EXPECTED_VARIANTS].sort(),
-    "the SessionUpdate discriminated-union variant set drifted from the expected 2.14.0 set",
+    "the SessionUpdate discriminated-union variant set drifted from the expected 2.15.0 set",
   );
 });
 

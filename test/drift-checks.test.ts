@@ -164,3 +164,17 @@ test("checkJsonlShape knows the top-level keys claude 2.1.330 writes (parity rou
   }
   assert.equal(KNOWN_JSONL_KEYS.has("aKeyNoClaudeVersionWrites"), false, "an unknown key is still drift");
 });
+
+test("checkJsonlShape knows the top-level keys claude 2.1.346-2.1.349 write (parity round 28, item 276)", () => {
+  for (const key of [
+    "staysIfReplyIsCut",
+    "apiErrorParams",
+    "error",
+    "failedResponseHadNoToolCall",
+    "sandboxViolations",
+    "toolCallEnded",
+    "retractedMessageUuids",
+  ]) {
+    assert.ok(KNOWN_JSONL_KEYS.has(key), `${key} is a known key`);
+  }
+});

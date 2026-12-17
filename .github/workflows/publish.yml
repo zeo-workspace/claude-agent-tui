@@ -133,7 +133,9 @@ jobs:
       - name: Production node_modules with native node-pty
         run: |
           rm -rf node_modules
-          npm ci --omit=dev
+          # --omit=optional: the SDK's platform packages (the Claude Code binary,
+          # Anthropic's, all rights reserved) are the only optional dependencies.
+          npm ci --omit=dev --omit=optional
           # Compile the native addon explicitly and fail the job if it is absent,
           # so a broken bundle is never attached to the release.
           npm rebuild node-pty
@@ -144,7 +146,11 @@ jobs:
           ver="${TAG_NAME#v}"
           pkg="claude-agent-tui-${ver}"
           mkdir "${pkg}"
-          cp -r dist node_modules package.json LICENSE NOTICE README.md "${pkg}/"
+          cp -R dist node_modules package.json LICENSE NOTICE README.md "${pkg}/"
+          # Freely licensed code only: removes @anthropic-ai/claude-agent-sdk (all
+          # rights reserved; the ebuild fetches it from the npm registry), writes
+          # sdk-pin.env for the packager, and fails on anything proprietary left.
+          bash scripts/strip-bundle.sh "${pkg}"
           tar --sort=name --mtime='2020-01-01 00:00:00' \
               --owner=0 --group=0 --numeric-owner \
               -czf "${pkg}.tar.gz" "${pkg}"

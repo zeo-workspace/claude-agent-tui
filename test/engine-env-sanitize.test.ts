@@ -66,3 +66,18 @@ test("env: an operator's own CLAUDE_CODE_ENABLE_TODO_TOOLS value wins, even when
   const env = buildSanitizedEnv({ ...taintedBase(), CLAUDE_CODE_ENABLE_TODO_TOOLS: "0" });
   assert.equal(env.CLAUDE_CODE_ENABLE_TODO_TOOLS, "0");
 });
+
+// Item 247 (parity 28) — claude 2.1.339+ asks "This session belongs to another account" when
+// `--resume` opens a conversation another account started, in a terminal the client never sees.
+// The variable makes claude continue under the current login instead (measured on 2.1.349:
+// resumed in place in ~10 s). The 3 s account-dialog fail-fast stays as the fallback for a CLI
+// that ignores it.
+test("env: CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG is turned on when the base env does not set it", () => {
+  const env = buildSanitizedEnv(taintedBase());
+  assert.equal(env.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG, "1");
+});
+
+test("env: an operator's own CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG value wins, even when it is off", () => {
+  const env = buildSanitizedEnv({ ...taintedBase(), CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: "0" });
+  assert.equal(env.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG, "0");
+});

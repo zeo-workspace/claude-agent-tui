@@ -24,8 +24,19 @@ export const ONBOARDING_MARKERS = ["Choose the text style", "Let's get started"]
 /** Theme written when the config has none; the CLI's own picker defaults to its auto choice. */
 export const SEEDED_THEME = "dark";
 
+/**
+ * The account dialog `claude --resume` opens for a conversation another account started (CLI 2.1.339+;
+ * measured on 2.1.349, item 278): "This session belongs to another account", then "Exit Claude Code",
+ * "Change login" and "Copy to <login> and continue". Its first option is preselected, so the Enter that
+ * submits a prompt picked "Exit Claude Code": claude exited 0, `|| claude` did not run, and the prompt
+ * waited for the 120 s watchdog. The adapter never answers it. Since item 247 every spawn sets
+ * CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 (engine-pty.ts), so claude continues under the current login
+ * and this marker is the fallback for a CLI that ignores the variable, or an operator who set it to 0.
+ */
+export const ACCOUNT_DIALOG_MARKER = /this session belongs to another account/i;
+
 /** What is blocking the CLI's first screen, if anything. */
-export type FirstRunBlock = "folder-trust" | "onboarding";
+export type FirstRunBlock = "folder-trust" | "onboarding" | "account";
 
 /**
  * The CLI's global config file: `<CLAUDE_CONFIG_DIR>/.claude.json` when the variable is set, else
@@ -97,6 +108,7 @@ export class FirstRunWatcher {
   private feed(data: string): void {
     this.buffer = (this.buffer + screenText(data)).slice(-8192);
     if (FOLDER_TRUST_MARKER.test(this.buffer)) this.block = "folder-trust";
+    else if (ACCOUNT_DIALOG_MARKER.test(this.buffer)) this.block = "account";
     else if (ONBOARDING_MARKERS.some((m) => this.buffer.includes(m))) this.block = "onboarding";
     else if (MAIN_SCREEN_MARKERS.some((m) => this.buffer.includes(m))) {
       this.mainScreen = true;
@@ -142,7 +154,19 @@ export function firstRunMessage(
   block: FirstRunBlock,
   cwd: string,
   configDir: string | undefined,
+  sessionId?: string,
 ): string {
+  if (block === "account") {
+    return (
+      "Claude Code is asking which account to continue this conversation under (another account " +
+      "started it), in a terminal this adapter does not show, so the prompt was not sent. Resume it " +
+      `once in a terminal: cd ${JSON.stringify(cwd)} && ` +
+      `${configDir ? `CLAUDE_CONFIG_DIR=${JSON.stringify(configDir)} ` : ""}claude --resume ${sessionId ?? "<session id>"}` +
+      " — or start a new thread. The adapter sets CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 so Claude Code " +
+      "continues under the current login without asking; this Claude Code did not honour it (an older " +
+      "version, or the variable set to 0 in the agent's environment)."
+    );
+  }
   const what =
     block === "folder-trust"
       ? "is asking whether you trust this folder"

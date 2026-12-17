@@ -179,6 +179,8 @@ import {
   seedOnboarding,
 } from "./first-run.js";
 import { slashCommandName, unknownCommandMessage, watchUnknownCommand } from "./unknown-command.js";
+import { ModeFooterWatcher } from "./mode-footer.js";
+import { mcpSignInNotice, watchMcpSignIn } from "./mcp-sign-in.js";
 
 export const CLAUDE_CONFIG_DIR =
   process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
@@ -301,6 +303,11 @@ type Session = {
   addDirTrust?: AddDirTrustWatcher;
   /** Watches the claude PTY for a first-run screen (onboarding, folder trust); see first-run.ts. */
   firstRun?: FirstRunWatcher;
+  /** Item 278: the mode the claude PTY's footer shows — the only live mode signal on CLI 2.1.349. */
+  modeFooter?: ModeFooterWatcher;
+  /** Item 278: true while {@link ClaudeAcpAgent.driveCyclableMode} cycles, so its steps are not
+   *  reported to the client as moves the user made. */
+  drivingMode?: boolean;
   /**
    * Story 057 (R2.3/R2.4, sub-task 2.3) — the CURRENT MCP scratch path ({@link writeMcpScratch})
    * threaded into this session's spawn as `--mcp-config "<file>"`. Retained so {@link teardownSession}
@@ -2123,7 +2130,7 @@ export class ClaudeAcpAgent {
     // Item 266: a reopened thread arrives through session/load, which spawns nothing; its first prompt
     // resumes the live claude here, before the first-run and add-dir checks that watch the new PTY.
     if (sessionRecord.replayOnly) await this.promoteLoadedSession(params.sessionId, sessionRecord);
-    if (sessionRecord.firstRun) await this.checkFirstRun(sessionRecord);
+    if (sessionRecord.firstRun) await this.checkFirstRun(sessionRecord, params.sessionId);
     if (sessionRecord.addDirTrust) await this.resolveAddDirTrust(params.sessionId, sessionRecord);
     // Item 266: pass the transcript's earlier turns BEFORE this turn's detector exists, so the previous
     // turn's terminal end_turn is consumed here and never resolves the new prompt.
@@ -2192,6 +2199,32 @@ export class ClaudeAcpAgent {
         })
       : undefined;
 
+    // Item 278: an MCP server's sign-in question (CLI 2.1.349) stops the turn in the hidden PTY. Answer
+    // "Not now" so the tool call fails and the turn goes on, and tell the client why.
+    // A test double without onData has no screen to watch.
+    const signInWatch =
+      typeof sessionRecord.pty.onData !== "function"
+        ? { dispose() {} }
+        : watchMcpSignIn(sessionRecord.pty, (server) => {
+            this.logger.error(
+              `[mcp-sign-in] sessionId=${params.sessionId} event=answered-not-now server=${JSON.stringify(server)}`,
+            );
+            sessionRecord.turnDetector?.noteActivity();
+            void this.client
+              .sessionUpdate({
+                sessionId: params.sessionId,
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  content: { type: "text", text: mcpSignInNotice(server) },
+                },
+              })
+              .catch((error: unknown) =>
+                this.logger.error(
+                  `[mcp-sign-in] sessionId=${params.sessionId} event=notify-failed error=${String(error)}`,
+                ),
+              );
+          });
+
     // (3) Submit with the §8 convention (single-line: write→delayed \r; multi-line: bracketed-paste).
     // On a PTY-write failure, reject the pending prompt via the throw — markCancelled clears the
     // detector's Δt + watchdog timers so nothing is left hung — rather than swallowing the error.
@@ -2199,6 +2232,7 @@ export class ClaudeAcpAgent {
       sendPrompt(sessionRecord.pty, outgoing, this.schedule);
     } catch (e) {
       unknownWatch?.dispose();
+      signInWatch.dispose();
       detector.markCancelled();
       sessionRecord.turnDetector = undefined;
       sessionRecord.turnCancel = undefined;
@@ -2216,6 +2250,7 @@ export class ClaudeAcpAgent {
       return response;
     } finally {
       unknownWatch?.dispose();
+      signInWatch.dispose();
       sessionRecord.turnDetector = undefined;
       sessionRecord.turnCancel = undefined;
       // Story 058 (R2.1/R2.2): the turn is over — resolved OR cancelled (both settle this same
@@ -2357,6 +2392,7 @@ export class ClaudeAcpAgent {
     session.subagentWatcher?.stop();
     session.subagentWatcher = undefined;
     session.settingsManager.dispose();
+    session.modeFooter?.dispose(); // item 278: no footer listener outlives its session
     // === SEAM(023) Group 1: tear down via the engine handle (cleanup/kill), never the SDK Query
     // (story 014) idempotently kills the PTY and stops the JSONL watcher; if no engine handle is
     // present (e.g. an injected fake), fall back to stopping the watcher directly. ===
@@ -2629,8 +2665,12 @@ export class ClaudeAcpAgent {
     // Parity round 27, item 262: start from the mode Claude Code is really in. On CLI 2.1.345 an account
     // can start in `auto` while this adapter believed `default`; the Shift+Tab loop then counted from the
     // wrong place. The transcript's latest `permission-mode` record is the truth when there is one.
+    // Item 278: on CLI 2.1.349 the footer is the live truth (the transcript records a mode only with
+    // the next prompt); the transcript stays the fallback for a footer not seen yet.
     if (CYCLABLE_MODES.has(target)) {
-      const recorded = await this.readLatestPermissionModeSafely(sessionId, session);
+      const recorded =
+        session.modeFooter?.mode() ??
+        (await this.readLatestPermissionModeSafely(sessionId, session));
       if (recorded !== undefined) this.setBelievedMode(session, recorded);
     }
     if (target === session.modes.currentModeId) return; // no-op change applies nothing to the TUI
@@ -2767,13 +2807,19 @@ export class ClaudeAcpAgent {
       CYCLABLE_MODES.has(m.id),
     ).length;
     const maxSteps = Math.max(cyclableCount, 1) + 1; // one-full-cycle safety stop
-    for (let step = 0; step < maxSteps; step++) {
-      if (session.modes.currentModeId === target) return; // converged
-      const before = session.modes.currentModeId;
-      session.pty.write(MODE_CYCLE_KEY); // raw \x1b[Z (Shift+Tab) — never via sendPrompt
-      const observed = await this.awaitModeChange(sessionId, session, before);
-      if (observed === undefined) break; // Δt elapsed with no confirming event → abort (no hang)
-      this.setBelievedMode(session, observed); // reconcile local state from the transcript truth
+    session.drivingMode = true;
+    try {
+      for (let step = 0; step < maxSteps; step++) {
+        if (session.modes.currentModeId === target) return; // converged
+        const before = session.modes.currentModeId;
+        const footerMoves = session.modeFooter?.changes() ?? 0;
+        session.pty.write(MODE_CYCLE_KEY); // raw \x1b[Z (Shift+Tab) — never via sendPrompt
+        const observed = await this.awaitModeChange(sessionId, session, before, footerMoves);
+        if (observed === undefined) break; // Δt elapsed with no confirming event → abort (no hang)
+        this.setBelievedMode(session, observed); // reconcile local state from the footer/transcript
+      }
+    } finally {
+      session.drivingMode = false;
     }
     if (session.modes.currentModeId === target) return;
     // Parity round 27, item 262: a drive that did not converge used to return as a success, leaving the
@@ -2784,6 +2830,44 @@ export class ClaudeAcpAgent {
       update: { sessionUpdate: "current_mode_update", currentModeId: actual },
     });
     throw new Error(`Claude Code did not reach permission mode "${target}"; it is in "${actual}"`);
+  }
+
+  /**
+   * Item 278: attach a spawn's footer watcher to its session (disposing the previous one) and report
+   * every footer move the adapter did not cause — the CLI's starting mode (an account can start in
+   * `auto`), a Shift+Tab typed into a mirrored TUI, a plan approval — as `current_mode_update`.
+   */
+  private bindModeFooter(
+    sessionId: string,
+    session: Session | undefined,
+    watcher: ModeFooterWatcher | undefined,
+  ): void {
+    if (!session) {
+      watcher?.dispose();
+      return;
+    }
+    if (session.modeFooter !== watcher) session.modeFooter?.dispose();
+    session.modeFooter = watcher;
+    watcher?.listen((mode) => void this.reportFooterMode(sessionId, mode));
+  }
+
+  /** Item 278: one footer move the adapter did not drive, reported to the client. */
+  private async reportFooterMode(sessionId: string, mode: string): Promise<void> {
+    const session = this.sessions[sessionId];
+    if (!session || session.drivingMode) return;
+    if (session.modes.currentModeId === mode) return;
+    if (!session.modes.availableModes.some((m) => m.id === mode)) return;
+    this.setBelievedMode(session, mode);
+    try {
+      await this.client.sessionUpdate({
+        sessionId,
+        update: { sessionUpdate: "current_mode_update", currentModeId: mode },
+      });
+    } catch (error) {
+      this.logger.error(
+        `[mode-footer] sessionId=${sessionId} event=notify-failed error=${String(error)}`,
+      );
+    }
   }
 
   /** Item 262: record the mode the CLI is in, on both the mode state and the `mode` config option. */
@@ -2818,9 +2902,16 @@ export class ClaudeAcpAgent {
     sessionId: string,
     session: Session,
     before: string,
+    footerMovesBefore = 0,
   ): Promise<string | undefined> {
     let waited = 0;
     for (;;) {
+      // Item 278: a footer drawn after the keystroke is the confirmation on CLI 2.1.349.
+      const footer = session.modeFooter;
+      if (footer && footer.changes() > footerMovesBefore) {
+        const shown = footer.mode();
+        if (shown !== undefined && shown !== before) return shown;
+      }
       const mode = await this.readLatestPermissionMode(sessionId, session);
       if (mode !== undefined && mode !== before) return mode;
       if (waited >= MODE_CYCLE_STEP_TIMEOUT_MS) return undefined;
@@ -2917,10 +3008,12 @@ export class ClaudeAcpAgent {
       // flags flow into the flag-carrying spawn argv (fresh `buildClaudeCmd` or `buildResumeArgv`).
       let addDirTrust: AddDirTrustWatcher | undefined;
       let firstRun: FirstRunWatcher | undefined;
+      let modeFooter: ModeFooterWatcher | undefined;
       const started = await this.startEngine({
         onSpawn: (pty) => {
           addDirTrust = this.watchAddDirTrust(pty, session.additionalDirectories);
           firstRun = new FirstRunWatcher(pty);
+          modeFooter = new ModeFooterWatcher(pty);
         },
         sessionId,
         cwd: session.cwd,
@@ -2962,6 +3055,7 @@ export class ClaudeAcpAgent {
       session.addDirTrust = addDirTrust;
       session.firstRun?.dispose();
       session.firstRun = firstRun;
+      this.bindModeFooter(sessionId, session, modeFooter);
       if (change.permissionMode) {
         session.modes = { ...session.modes, currentModeId: change.permissionMode };
       }
@@ -3024,6 +3118,7 @@ export class ClaudeAcpAgent {
     let mcpConfigFile: string | undefined;
     let addDirTrust: AddDirTrustWatcher | undefined;
     let firstRun: FirstRunWatcher | undefined;
+    let modeFooter: ModeFooterWatcher | undefined;
     let started: StartedEngine;
     try {
       if (session.mcpServers && session.mcpServers.length > 0) {
@@ -3034,6 +3129,7 @@ export class ClaudeAcpAgent {
         onSpawn: (pty) => {
           addDirTrust = this.watchAddDirTrust(pty, session.additionalDirectories);
           firstRun = new FirstRunWatcher(pty);
+          modeFooter = new ModeFooterWatcher(pty);
         },
         sessionId,
         cwd: session.cwd,
@@ -3061,6 +3157,7 @@ export class ClaudeAcpAgent {
     session.mcpConfigFile = mcpConfigFile;
     session.addDirTrust = addDirTrust;
     session.firstRun = firstRun;
+    this.bindModeFooter(sessionId, session, modeFooter);
     session.gate = gate;
     session.gateExitHook = gate ? this.bindSessionGate(sessionId, gate, started.pty) : undefined;
     session.interacted = true;
@@ -3088,7 +3185,7 @@ export class ClaudeAcpAgent {
    * Fail the prompt while a first-run screen blocks the hidden CLI, instead of typing into it and
    * waiting for a turn that never starts. Folder trust is never answered here (first-run.ts).
    */
-  private async checkFirstRun(session: Session): Promise<void> {
+  private async checkFirstRun(session: Session, sessionId: string): Promise<void> {
     const watcher = session.firstRun;
     if (!watcher) return;
     await watcher.settled(DEFAULT_TRUST_SETTLE_MS, this.schedule);
@@ -3101,7 +3198,7 @@ export class ClaudeAcpAgent {
       `[first-run] event=blocked screen=${block} cwd=${JSON.stringify(session.cwd)}`,
     );
     throw new Error(
-      firstRunMessage(block, session.cwd, process.env.CLAUDE_CONFIG_DIR || undefined),
+      firstRunMessage(block, session.cwd, process.env.CLAUDE_CONFIG_DIR || undefined, sessionId),
     );
   }
 
@@ -4379,12 +4476,14 @@ export class ClaudeAcpAgent {
     let started: StartedEngine;
     let addDirTrust: AddDirTrustWatcher | undefined;
     let firstRun: FirstRunWatcher | undefined;
+    let modeFooter: ModeFooterWatcher | undefined;
     if (!creationOpts.replayOnly) await this.seedFirstRun();
     try {
       started = await this.startEngine({
         onSpawn: (pty) => {
           if (!creationOpts.replayOnly) addDirTrust = this.watchAddDirTrust(pty, additionalDirs);
           if (!creationOpts.replayOnly) firstRun = new FirstRunWatcher(pty);
+          if (!creationOpts.replayOnly) modeFooter = new ModeFooterWatcher(pty);
         },
         sessionId: isResume || creationOpts.forkSession ? requestedSessionId : undefined,
         cwd: params.cwd,
@@ -4532,6 +4631,9 @@ export class ClaudeAcpAgent {
       replayOnly: creationOpts.replayOnly ? true : undefined,
       needsDetectorBaseline: isResume && !creationOpts.replayOnly ? true : undefined,
     };
+
+    // Item 278: follow the footer from here on; a CLI that started in another mode is reported now.
+    this.bindModeFooter(startedSessionId, this.sessions[startedSessionId], modeFooter);
 
     // Story 073 (R1) — the seed model is Opus (`default`), so probe fast-mode availability out of band
     // and advertise the toggle when available. Fire-and-forget (like sendAvailableCommandsUpdate): the
