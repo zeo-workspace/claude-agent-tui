@@ -24,7 +24,9 @@ export const TRUST_YES_KEYS = ["\x1b[B", "\r"] as const;
 /** Keystroke that cancels the dialog, which ends the claude process (measured on 2.1.330 and 2.1.345). */
 export const TRUST_NO_KEY = "\x1b";
 /** Footer text of claude's main screen: once seen, no dialog is open. */
-export const MAIN_SCREEN_MARKERS = ["? for shortcuts", "shift+tab to cycle"];
+// Item 278: CLI 2.1.349 draws its `default` mode as "⏸ manual mode on" with neither hint above, so
+// a session in that mode never reached "main screen" and its first prompt waited the whole settle.
+export const MAIN_SCREEN_MARKERS = ["? for shortcuts", "shift+tab to cycle", "manual mode on"];
 /** How long the first prompt waits for claude's startup screen before it is sent anyway. */
 export const DEFAULT_TRUST_SETTLE_MS = 8000;
 
