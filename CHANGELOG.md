@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.19](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.18...v0.17.19) (2026-12-20)
+
+
+### Fixed
+
+* **deps:** bump hono to 4.13.27 ([#238](https://github.com/zeo-workspace/claude-agent-tui/issues/238)) ([41870c1](https://github.com/zeo-workspace/claude-agent-tui/commit/41870c117ee2700f9e77a6831aa5fa660ef550a9))
+
+
+### Infrastructure
+
+* **deps:** bump github/codeql-action/upload-sarif ([#234](https://github.com/zeo-workspace/claude-agent-tui/issues/234)) ([993f69b](https://github.com/zeo-workspace/claude-agent-tui/commit/993f69bc739394a9cbfdf75d86dc5afae27a2f56))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.2 ([#233](https://github.com/zeo-workspace/claude-agent-tui/issues/233)) ([1ac2fb0](https://github.com/zeo-workspace/claude-agent-tui/commit/1ac2fb034140ca122f66bba7b2fa2d24c861e38a))
+* **deps:** bump hono from 4.13.23 to 4.13.27 ([#236](https://github.com/zeo-workspace/claude-agent-tui/issues/236)) ([4d40bc7](https://github.com/zeo-workspace/claude-agent-tui/commit/4d40bc77e9aed8b4f7a09ad2a6857c96356c6d77))
+* **deps:** bump the minor group with 6 updates ([#235](https://github.com/zeo-workspace/claude-agent-tui/issues/235)) ([ef1e33a](https://github.com/zeo-workspace/claude-agent-tui/commit/ef1e33a5906249db0cde2c0e86700dce6d80afcf))
+
 ## [0.17.18](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.17...v0.17.18) (2026-12-17)
 
 
