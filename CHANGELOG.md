@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This project is a fork of [`@agentclientprotocol/claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp). The upstream tag it currently vendors is the `tag` field of [`.fork-provenance.json`](.fork-provenance.json) — first v0.39.0, re-anchored since; no version is repeated here, because a copy is what went stale.
 
+## [0.17.20](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.19...v0.17.20) (2026-12-30)
+
+
+### Infrastructure
+
+* **deps:** update the minor group, hono, minimatch and the actions ([#246](https://github.com/zeo-workspace/claude-agent-tui/issues/246)) ([d47cbaf](https://github.com/zeo-workspace/claude-agent-tui/commit/d47cbaf59b2850e202280bdd1d6e94554de9f2a4))
+
 ## [0.17.19](https://github.com/zeo-workspace/claude-agent-tui/compare/v0.17.18...v0.17.19) (2026-12-20)
 
 
